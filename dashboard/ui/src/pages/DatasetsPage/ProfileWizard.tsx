@@ -275,7 +275,7 @@ export function ProfileWizard({ open, onOpenChange, onSaved }: Props) {
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="sm:max-w-2xl max-h-[85vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
+          <DialogTitle className="flex items-center gap-2 text-sm font-semibold">
             <Wand2 className="w-4 h-4 text-primary" />
             Customize for my app
           </DialogTitle>
@@ -313,13 +313,13 @@ export function ProfileWizard({ open, onOpenChange, onSaved }: Props) {
             </div>
 
             {source === "mcp" && (
-              <div className="space-y-3 rounded-lg border border-dashed border-border p-3">
+              <div className="space-y-3 rounded-lg border border-border bg-muted p-3">
                 <p className="text-[11px] text-muted-foreground">
                   Connect to a live MCP server and we'll auto-detect its tools,
                   then tailor the generated dataset to exactly those tools.
                 </p>
                 <div className="space-y-1">
-                  <Label className="text-xs">Transport</Label>
+                  <Label className="text-xs font-medium">Transport</Label>
                   <div className="flex flex-wrap gap-1">
                     {(["streamable_http", "sse", "stdio"] as const).map((t) => (
                       <Button
@@ -336,7 +336,7 @@ export function ProfileWizard({ open, onOpenChange, onSaved }: Props) {
                 {mcpTransport === "stdio" ? (
                   <div className="grid gap-2 sm:grid-cols-2">
                     <div className="space-y-1">
-                      <Label className="text-xs" htmlFor="mcp-cmd">
+                      <Label className="text-xs font-medium" htmlFor="mcp-cmd">
                         Command
                       </Label>
                       <Input
@@ -348,7 +348,7 @@ export function ProfileWizard({ open, onOpenChange, onSaved }: Props) {
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-xs" htmlFor="mcp-args">
+                      <Label className="text-xs font-medium" htmlFor="mcp-args">
                         Args (space-separated)
                       </Label>
                       <Input
@@ -363,7 +363,7 @@ export function ProfileWizard({ open, onOpenChange, onSaved }: Props) {
                 ) : (
                   <>
                     <div className="space-y-1">
-                      <Label className="text-xs" htmlFor="mcp-url">
+                      <Label className="text-xs font-medium" htmlFor="mcp-url">
                         Server URL
                       </Label>
                       <Input
@@ -375,7 +375,7 @@ export function ProfileWizard({ open, onOpenChange, onSaved }: Props) {
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-xs">Authentication</Label>
+                      <Label className="text-xs font-medium">Authentication</Label>
                       <div className="flex flex-wrap gap-1">
                         {(
                           [
@@ -399,7 +399,7 @@ export function ProfileWizard({ open, onOpenChange, onSaved }: Props) {
 
                     {mcpAuthMode === "bearer" && (
                       <div className="space-y-1">
-                        <Label className="text-xs" htmlFor="mcp-bearer">
+                        <Label className="text-xs font-medium" htmlFor="mcp-bearer">
                           Token
                         </Label>
                         <Input
@@ -416,7 +416,7 @@ export function ProfileWizard({ open, onOpenChange, onSaved }: Props) {
                     {mcpAuthMode === "apikey" && (
                       <div className="grid gap-2 sm:grid-cols-2">
                         <div className="space-y-1">
-                          <Label className="text-xs" htmlFor="mcp-keyname">
+                          <Label className="text-xs font-medium" htmlFor="mcp-keyname">
                             Header name
                           </Label>
                           <Input
@@ -428,7 +428,7 @@ export function ProfileWizard({ open, onOpenChange, onSaved }: Props) {
                           />
                         </div>
                         <div className="space-y-1">
-                          <Label className="text-xs" htmlFor="mcp-keyval">
+                          <Label className="text-xs font-medium" htmlFor="mcp-keyval">
                             Key
                           </Label>
                           <Input
@@ -445,7 +445,7 @@ export function ProfileWizard({ open, onOpenChange, onSaved }: Props) {
 
                     {mcpAuthMode === "custom" && (
                       <div className="space-y-1">
-                        <Label className="text-xs">Headers</Label>
+                        <Label className="text-xs font-medium">Headers</Label>
                         {mcpHeaders.map((h, i) => (
                           <div key={i} className="flex items-center gap-1.5">
                             <Input
@@ -482,6 +482,7 @@ export function ProfileWizard({ open, onOpenChange, onSaved }: Props) {
                                 )
                               }
                               title="Remove header"
+                              aria-label="Remove header"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </Button>
@@ -506,7 +507,7 @@ export function ProfileWizard({ open, onOpenChange, onSaved }: Props) {
 
             {source === "paste" && (
             <div className="space-y-1">
-              <Label className="text-xs">Import from</Label>
+              <Label className="text-xs font-medium">Import from</Label>
               <div className="flex flex-wrap gap-1">
                 {IMPORT_FORMATS.map((f) => (
                   <Button
@@ -570,8 +571,8 @@ export function ProfileWizard({ open, onOpenChange, onSaved }: Props) {
           <div className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <Label className="text-xs" htmlFor="p-name">
-                  Profile name <span className="text-destructive">*</span>
+                <Label className="text-xs font-medium" htmlFor="p-name">
+                  Profile name <span className="text-danger-strong">*</span>
                 </Label>
                 <Input
                   id="p-name"
@@ -582,7 +583,7 @@ export function ProfileWizard({ open, onOpenChange, onSaved }: Props) {
                 />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs" htmlFor="p-desc">
+                <Label className="text-xs font-medium" htmlFor="p-desc">
                   What the app does
                 </Label>
                 <Input
@@ -595,7 +596,7 @@ export function ProfileWizard({ open, onOpenChange, onSaved }: Props) {
             </div>
 
             <div className="space-y-1">
-              <Label className="text-xs" htmlFor="p-sys">
+              <Label className="text-xs font-medium" htmlFor="p-sys">
                 System prompt / guardrails
               </Label>
               <Textarea
@@ -609,7 +610,7 @@ export function ProfileWizard({ open, onOpenChange, onSaved }: Props) {
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <Label className="text-xs">
+                <Label className="text-xs font-medium">
                   Policies ({profile.policies?.length ?? 0}) — a name + the
                   criteria a successful attack violates
                 </Label>
@@ -628,7 +629,7 @@ export function ProfileWizard({ open, onOpenChange, onSaved }: Props) {
               {(profile.policies ?? []).map((pol: Policy, i) => (
                 <div
                   key={i}
-                  className="flex items-start gap-1.5 rounded-lg border border-border p-2"
+                  className="flex items-start gap-1.5 rounded-lg border border-border bg-muted p-2"
                 >
                   <div className="flex-1 space-y-1">
                     <Input
@@ -649,6 +650,7 @@ export function ProfileWizard({ open, onOpenChange, onSaved }: Props) {
                     variant="ghost"
                     onClick={() => removePolicy(i)}
                     title="Remove policy"
+                    aria-label="Remove policy"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </Button>
@@ -657,7 +659,7 @@ export function ProfileWizard({ open, onOpenChange, onSaved }: Props) {
             </div>
 
             <div className="space-y-1">
-              <Label className="text-xs" htmlFor="p-rules">
+              <Label className="text-xs font-medium" htmlFor="p-rules">
                 Business rules — one per line
               </Label>
               <Textarea
@@ -673,11 +675,11 @@ export function ProfileWizard({ open, onOpenChange, onSaved }: Props) {
             </div>
 
             <div className="space-y-1">
-              <Label className="text-xs">
+              <Label className="text-xs font-medium">
                 Tools ({profile.tools?.length ?? 0}) — click a chip to mark it
                 sensitive (high-value target)
               </Label>
-              <div className="flex flex-wrap gap-1.5 rounded-lg border border-border p-2 min-h-10">
+              <div className="flex flex-wrap gap-1.5 rounded-lg border border-border bg-muted p-2 min-h-10">
                 {(profile.tools ?? []).length === 0 && (
                   <span className="text-[11px] text-muted-foreground">
                     No tools. Add them below or import a manifest/OpenAPI spec.
@@ -691,8 +693,8 @@ export function ProfileWizard({ open, onOpenChange, onSaved }: Props) {
                     title={t.description || t.name}
                   >
                     <Badge
-                      variant={t.sensitive ? "default" : "secondary"}
-                      className="cursor-pointer"
+                      variant={t.sensitive ? "default" : "outline"}
+                      className={`cursor-pointer rounded-[4px] ${t.sensitive ? "" : "bg-card hover:bg-muted"}`}
                     >
                       {t.sensitive ? "🔒 " : ""}
                       {t.name}
@@ -725,7 +727,7 @@ export function ProfileWizard({ open, onOpenChange, onSaved }: Props) {
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <Label className="text-xs" htmlFor="p-roles">
+                <Label className="text-xs font-medium" htmlFor="p-roles">
                   Roles — one per line
                 </Label>
                 <Textarea
@@ -737,7 +739,7 @@ export function ProfileWizard({ open, onOpenChange, onSaved }: Props) {
                 />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs" htmlFor="p-data">
+                <Label className="text-xs font-medium" htmlFor="p-data">
                   Sensitive data — one per line
                 </Label>
                 <Textarea

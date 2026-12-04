@@ -22,6 +22,24 @@ export function toSeverity(value: string | undefined | null): Severity {
   return "low";
 }
 
+/** A severity of unknown shape: letter badge for the four levels, the raw text otherwise. */
+export function SeverityValue({ value, className }: { value: string | undefined | null; className?: string }) {
+  const v = (value ?? "").toLowerCase();
+  if (v === "critical" || v === "high" || v === "medium" || v === "low") {
+    return <SeverityBadge level={v} className={className} />;
+  }
+  return (
+    <span
+      className={cn(
+        "inline-flex h-5 items-center rounded-[4px] border border-border bg-secondary px-1.5 text-xs font-medium text-muted-foreground",
+        className,
+      )}
+    >
+      {value || "unknown"}
+    </span>
+  );
+}
+
 /** Solid letter square (C/H/M/L), optionally followed by the label. */
 export function SeverityBadge({
   level,
