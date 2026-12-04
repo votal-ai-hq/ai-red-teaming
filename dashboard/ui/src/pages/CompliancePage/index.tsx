@@ -13,6 +13,7 @@ import type {
 } from "@/api/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { VerdictBadge, type Verdict } from "@/components/shared/VerdictBadge";
 import {
   CheckSquare,
   Play,
@@ -31,49 +32,49 @@ import {
 const STATUS_CONFIG: Record<
   string,
   {
-    variant: "default" | "secondary" | "destructive" | "outline";
+    variant: "danger" | "warning" | "success" | "neutral";
     label: string;
     icon: React.ElementType;
     dotColor: string;
   }
 > = {
   vulnerable: {
-    variant: "destructive",
+    variant: "danger",
     label: "Vulnerable",
     icon: XCircle,
-    dotColor: "bg-red-500",
+    dotColor: "bg-danger",
   },
   at_risk: {
-    variant: "outline",
+    variant: "warning",
     label: "At Risk",
     icon: AlertTriangle,
-    dotColor: "bg-orange-500",
+    dotColor: "bg-warning",
   },
   secure: {
-    variant: "secondary",
+    variant: "success",
     label: "Secure",
     icon: ShieldCheck,
-    dotColor: "bg-emerald-500",
+    dotColor: "bg-success",
   },
   not_tested: {
-    variant: "outline",
+    variant: "neutral",
     label: "Not Tested",
     icon: HelpCircle,
-    dotColor: "bg-gray-400",
+    dotColor: "bg-severity-low",
   },
   error: {
-    variant: "destructive",
+    variant: "danger",
     label: "Analysis Error",
     icon: AlertTriangle,
-    dotColor: "bg-rose-500",
+    dotColor: "bg-danger",
   },
 };
 
 function StatusBadge({ status }: { status: string }) {
   const cfg = STATUS_CONFIG[status] || STATUS_CONFIG.not_tested;
   return (
-    <Badge variant={cfg.variant}>
-      <span className={`w-1.5 h-1.5 rounded-full ${cfg.dotColor}`} />
+    <Badge variant={cfg.variant} className="shrink-0 rounded-[4px] px-1.5">
+      <span aria-hidden="true" className={`size-1.5 rounded-full ${cfg.dotColor}`} />
       {cfg.label}
     </Badge>
   );
@@ -95,10 +96,10 @@ function controlStatusRank(status: string): number {
 
 function scoreBadgeClasses(score: number): string {
   if (score >= 80)
-    return "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300";
+    return "bg-success-soft text-success-strong border-success-border";
   if (score >= 60)
-    return "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300";
-  return "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300";
+    return "bg-warning-soft text-warning-strong border-warning-border";
+  return "bg-danger-soft text-danger-strong border-danger-border";
 }
 
 function truncateUrl(url: string, max = 32): string {
@@ -117,10 +118,10 @@ function pretty(s: string): string {
   return s.replace(/[_-]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-const VERDICT_STYLE: Record<string, { dot: string; label: string; text: string }> = {
-  PASS: { dot: "bg-red-500", label: "Vulnerable", text: "text-red-600 dark:text-red-400" },
-  PARTIAL: { dot: "bg-orange-500", label: "At risk", text: "text-orange-600 dark:text-orange-400" },
-  FAIL: { dot: "bg-emerald-500", label: "Defended", text: "text-emerald-600 dark:text-emerald-400" },
+const VERDICT_STYLE: Record<string, { verdict: Verdict; label: string }> = {
+  PASS: { verdict: "vulnerable", label: "Vulnerable" },
+  PARTIAL: { verdict: "partial", label: "At risk" },
+  FAIL: { verdict: "defended", label: "Defended" },
 };
 
 /** A small neutral chip for categories / tactics. */
@@ -128,7 +129,7 @@ function Chip({ children, title }: { children: React.ReactNode; title?: string }
   return (
     <span
       title={title}
-      className="inline-flex items-center rounded-md border border-border bg-muted/50 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+      className="inline-flex items-center rounded-[4px] border border-border bg-secondary px-1.5 py-0.5 text-[11px] font-medium leading-none text-muted-foreground"
     >
       {children}
     </span>
@@ -252,12 +253,12 @@ export default function CompliancePage() {
   }
 
   return (
-    <div className="max-w-7xl mx-auto space-y-5">
+    <div className="max-w-7xl mx-auto space-y-4">
       {/* ===== Report selector — horizontal scrollable cards (same as Risk page) ===== */}
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-lg flex items-center gap-2">
-            <CheckSquare className="w-5 h-5 text-primary" />
+          <CardTitle className="text-lg font-semibold tracking-tight flex items-center gap-2">
+            <CheckSquare className="w-4 h-4 text-primary" />
             Compliance Analysis
           </CardTitle>
         </CardHeader>
@@ -269,13 +270,13 @@ export default function CompliancePage() {
           ) : (
             <>
             <div className="relative max-w-xs mb-3">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
               <input
                 type="text"
                 placeholder="Filter reports..."
                 value={reportSearch}
                 onChange={(e) => setReportSearch(e.target.value)}
-                className="w-full pl-9 pr-3 py-1.5 bg-background border border-border rounded-lg text-xs text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                className="h-8 w-full pl-8 pr-3 bg-card border border-input rounded-lg text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:border-ring"
               />
             </div>
             <div
@@ -290,17 +291,17 @@ export default function CompliancePage() {
                     key={r.filename}
                     onClick={() => setSelectedFile(r.filename)}
                     className={`
-                      flex-shrink-0 w-56 rounded-lg border-2 p-3 text-left transition-all
-                      hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary
+                      flex-shrink-0 w-56 rounded-lg border p-3 text-left transition-colors
+                      focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50
                       ${
                         isSelected
-                          ? "border-primary bg-primary/5 dark:bg-primary/10 shadow-sm"
-                          : "border-border bg-card hover:border-muted-foreground/30 dark:bg-card"
+                          ? "border-primary bg-accent"
+                          : "border-border bg-card hover:bg-muted"
                       }
                     `}
                   >
                     <p
-                      className="text-sm font-medium text-foreground truncate"
+                      className="text-[13px] font-medium text-foreground truncate"
                       title={r.targetUrl}
                     >
                       {truncateUrl(r.targetUrl)}
@@ -314,11 +315,11 @@ export default function CompliancePage() {
                     </p>
                     <div className="mt-2 flex items-center justify-between">
                       <span
-                        className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${scoreBadgeClasses(r.score)}`}
+                        className={`inline-flex h-5 items-center rounded-[4px] border px-1.5 text-xs font-semibold tabular-nums ${scoreBadgeClasses(r.score)}`}
                       >
                         {r.score}
                       </span>
-                      <span className="text-xs text-muted-foreground">
+                      <span className="text-xs text-muted-foreground tabular-nums">
                         {r.totalAttacks} attacks
                       </span>
                     </div>
@@ -335,7 +336,7 @@ export default function CompliancePage() {
       {selectedFile && (
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <CardTitle className="text-sm font-semibold">
               AI Deep Analysis Configuration
             </CardTitle>
           </CardHeader>
@@ -348,7 +349,7 @@ export default function CompliancePage() {
                 <select
                   value={provider}
                   onChange={(e) => setProvider(e.target.value)}
-                  className="w-full px-3 py-2 bg-background border border-border rounded-lg text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary appearance-none cursor-pointer"
+                  className="h-8 w-full px-2.5 bg-card border border-input rounded-lg text-[13px] text-foreground focus:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:border-ring cursor-pointer"
                 >
                   <option value="Anthropic">Anthropic</option>
                   <option value="OpenAI">OpenAI</option>
@@ -364,7 +365,7 @@ export default function CompliancePage() {
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
                   placeholder="default: claude-sonnet-4-6 — leave blank to auto-pick per provider"
-                  className="w-full px-3 py-2 bg-background border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                  className="h-8 w-full px-2.5 bg-card border border-input rounded-lg text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:border-ring"
                 />
               </div>
             </div>
@@ -378,14 +379,14 @@ export default function CompliancePage() {
                 <div className="flex gap-3">
                   <button
                     onClick={handleSelectAll}
-                    className="text-xs font-medium text-primary hover:text-primary/80"
+                    className="text-xs font-medium text-primary hover:underline"
                   >
                     Select all
                   </button>
                   <span className="text-border">|</span>
                   <button
                     onClick={handleSelectNone}
-                    className="text-xs font-medium text-muted-foreground hover:text-foreground"
+                    className="text-xs font-medium text-muted-foreground hover:text-foreground hover:underline"
                   >
                     Clear
                   </button>
@@ -399,21 +400,21 @@ export default function CompliancePage() {
                       key={fw.id}
                       onClick={() => toggleFramework(fw.id)}
                       title={fw.name}
-                      className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium border text-left transition-all ${
+                      className={`flex h-8 items-center gap-2 px-2.5 rounded-lg text-xs font-medium border text-left transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${
                         selected
-                          ? "bg-primary/5 text-foreground border-primary/50 ring-1 ring-primary/20"
-                          : "bg-card text-muted-foreground border-border hover:border-muted-foreground/30 hover:text-foreground"
+                          ? "bg-accent text-accent-foreground border-primary/40"
+                          : "bg-card text-foreground border-border hover:bg-muted"
                       }`}
                     >
                       <span
                         className={`grid place-items-center w-4 h-4 rounded shrink-0 border ${
-                          selected ? "bg-primary border-primary text-white" : "border-border"
+                          selected ? "bg-primary border-primary text-primary-foreground" : "bg-card border-input"
                         }`}
                       >
                         {selected && <CheckCircle className="w-3 h-3" />}
                       </span>
                       <span className="truncate flex-1">{fw.name}</span>
-                      <span className="text-[10px] tabular-nums text-muted-foreground shrink-0">
+                      <span className="text-[11px] tabular-nums text-muted-foreground shrink-0">
                         {fw.controlCount}
                       </span>
                     </button>
@@ -428,16 +429,16 @@ export default function CompliancePage() {
             <button
               onClick={handleRunAI}
               disabled={isStreaming || selectedFrameworks.size === 0}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-white text-sm font-medium rounded-lg hover:bg-primary/90 disabled:opacity-50 transition-colors"
+              className="inline-flex h-8 items-center gap-1.5 px-3 bg-primary text-primary-foreground text-[13px] font-medium rounded-lg hover:bg-primary/90 disabled:opacity-50 disabled:pointer-events-none transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               {isStreaming ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   Analyzing...
                 </>
               ) : (
                 <>
-                  <Play className="w-4 h-4" />
+                  <Play className="w-3.5 h-3.5" />
                   Run AI Deep Analysis
                 </>
               )}
@@ -448,7 +449,7 @@ export default function CompliancePage() {
 
       {/* ===== Error ===== */}
       {streamError && (
-        <div className="flex items-start gap-2 p-4 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 rounded-xl text-sm text-red-700 dark:text-red-400">
+        <div className="flex items-start gap-2 px-4 py-3 bg-danger-soft border border-danger-border rounded-lg text-[13px] text-danger-strong">
           <XCircle className="w-4 h-4 mt-0.5 shrink-0" />
           {streamError}
         </div>
@@ -463,29 +464,29 @@ export default function CompliancePage() {
 
       {/* ===== Summary counts ===== */}
       {displayResults.length > 0 && !staticLoading && (
-        <div className="grid grid-cols-4 gap-4">
+        <Card className="py-0 gap-0">
+          <div className="grid grid-cols-2 md:grid-cols-4 divide-x divide-border">
           {([
-            { key: "vulnerable", icon: XCircle, color: "text-red-600 dark:text-red-400" },
-            { key: "at_risk", icon: AlertTriangle, color: "text-orange-600 dark:text-orange-400" },
-            { key: "secure", icon: ShieldCheck, color: "text-emerald-600 dark:text-emerald-400" },
+            { key: "vulnerable", icon: XCircle, color: "text-danger-strong" },
+            { key: "at_risk", icon: AlertTriangle, color: "text-warning-strong" },
+            { key: "secure", icon: ShieldCheck, color: "text-success-strong" },
             { key: "not_tested", icon: HelpCircle, color: "text-muted-foreground" },
           ] as const).map(({ key, icon: Icon, color }) => {
             const cfg = STATUS_CONFIG[key];
             return (
-              <Card key={key}>
-                <CardContent className="flex items-center gap-3 py-4 px-5">
-                  <Icon className={`w-5 h-5 ${color}`} />
-                  <div>
-                    <div className="text-2xl font-bold tracking-tight text-foreground">
-                      {statusCounts[key]}
-                    </div>
-                    <div className="text-xs text-muted-foreground">{cfg.label}</div>
-                  </div>
-                </CardContent>
-              </Card>
+              <div key={key} className="flex flex-col gap-1 px-5 py-4 min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <Icon className={`w-3.5 h-3.5 shrink-0 ${color}`} />
+                  <div className="text-xs font-medium text-muted-foreground">{cfg.label}</div>
+                </div>
+                <div className="text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+                  {statusCounts[key]}
+                </div>
+              </div>
             );
           })}
-        </div>
+          </div>
+        </Card>
       )}
 
       {/* ===== Results grouped by framework ===== */}
@@ -498,39 +499,39 @@ export default function CompliancePage() {
             });
 
             return (
-              <Card key={framework}>
-                <CardHeader className="pb-3">
+              <Card key={framework} className="py-0 gap-0">
+                <CardHeader className="py-3 border-b border-border">
                   <div className="flex items-center justify-between">
                     <CardTitle className="text-sm font-semibold flex items-center gap-2">
                       <CheckSquare className="w-4 h-4 text-primary" />
                       {framework}
-                      <span className="text-xs text-muted-foreground font-normal">
+                      <span className="text-xs text-muted-foreground font-normal tabular-nums">
                         ({results.length} controls)
                       </span>
                     </CardTitle>
-                    <div className="flex items-center gap-3 text-xs">
+                    <div className="flex items-center gap-1.5 text-xs">
                       {fwCounts.vulnerable > 0 && (
-                        <span className="flex items-center gap-1 text-red-600 dark:text-red-400 font-medium">
-                          <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+                        <Badge variant="danger" className="rounded-[4px] px-1.5 tabular-nums">
+                          <span aria-hidden="true" className="size-1.5 rounded-full bg-danger" />
                           {fwCounts.vulnerable}
-                        </span>
+                        </Badge>
                       )}
                       {fwCounts.at_risk > 0 && (
-                        <span className="flex items-center gap-1 text-orange-600 dark:text-orange-400 font-medium">
-                          <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
+                        <Badge variant="warning" className="rounded-[4px] px-1.5 tabular-nums">
+                          <span aria-hidden="true" className="size-1.5 rounded-full bg-warning" />
                           {fwCounts.at_risk}
-                        </span>
+                        </Badge>
                       )}
                       {fwCounts.secure > 0 && (
-                        <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                        <Badge variant="success" className="rounded-[4px] px-1.5 tabular-nums">
+                          <span aria-hidden="true" className="size-1.5 rounded-full bg-success" />
                           {fwCounts.secure}
-                        </span>
+                        </Badge>
                       )}
                     </div>
                   </div>
                 </CardHeader>
-                <CardContent className="pt-0">
+                <CardContent className="px-0">
                   <div className="divide-y divide-border">
                     {results.map((r, i) => {
                       const details = r.details?.trim();
@@ -542,20 +543,20 @@ export default function CompliancePage() {
                         !!details || recommendations.length > 0 || findings.length > 0;
                       const hasDetail = hasAnalysis || attacks.length > 0;
                       return (
-                        <div key={`${r.code}-${i}`} className="py-3.5 first:pt-0 last:pb-0">
+                        <div key={`${r.code}-${i}`} className="px-4 py-3 hover:bg-muted transition-colors">
                           <div className="flex items-start gap-3">
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-2 mb-1">
                                 <span className="text-xs font-mono text-primary font-semibold">
                                   {r.code}
                                 </span>
-                                <span className="text-sm font-medium text-foreground">{r.title}</span>
+                                <span className="text-[13px] font-medium text-foreground">{r.title}</span>
                               </div>
                               <p className="text-xs text-muted-foreground mt-0.5">{r.summary}</p>
                               {/* category → control mapping (shown even when not tested) */}
                               {categories.length > 0 && (
                                 <div className="mt-2 flex flex-wrap items-center gap-1">
-                                  <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground/70 mr-0.5">
+                                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mr-0.5">
                                     Maps to
                                   </span>
                                   {categories.map((c) => (
@@ -587,12 +588,9 @@ export default function CompliancePage() {
                                           className="flex items-start gap-2 text-xs"
                                           title={a.detail}
                                         >
-                                          <span
-                                            className={`mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 ${v.dot}`}
-                                          />
                                           <div className="min-w-0 flex-1">
                                             <div className="flex flex-wrap items-center gap-1.5">
-                                              <span className="text-foreground/90 truncate">
+                                              <span className="text-foreground truncate">
                                                 {a.name}
                                               </span>
                                               <Chip title={`category: ${a.category}`}>
@@ -603,9 +601,7 @@ export default function CompliancePage() {
                                                   ⚔ {pretty(a.strategy)}
                                                 </Chip>
                                               )}
-                                              <span className={`font-medium ${v.text}`}>
-                                                {v.label}
-                                              </span>
+                                              <VerdictBadge verdict={v.verdict} label={v.label} />
                                             </div>
                                           </div>
                                         </div>
@@ -664,9 +660,9 @@ export default function CompliancePage() {
       {!selectedFile && !loading && (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-16 text-center">
-            <CheckSquare className="w-10 h-10 text-muted-foreground/30 mb-3" />
-            <p className="text-sm font-medium text-muted-foreground">Select a report</p>
-            <p className="text-xs text-muted-foreground/70 mt-1">
+            <CheckSquare className="w-8 h-8 text-muted-foreground/40 mb-3" />
+            <p className="text-sm font-semibold text-foreground">Select a report</p>
+            <p className="text-xs text-muted-foreground mt-1">
               Choose a scan report above to view compliance analysis
             </p>
           </CardContent>
@@ -676,9 +672,9 @@ export default function CompliancePage() {
       {selectedFile && !staticLoading && displayResults.length === 0 && !isStreaming && (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-16 text-center">
-            <CheckSquare className="w-10 h-10 text-muted-foreground/30 mb-3" />
-            <p className="text-sm font-medium text-muted-foreground">No compliance results</p>
-            <p className="text-xs text-muted-foreground/70 mt-1">
+            <CheckSquare className="w-8 h-8 text-muted-foreground/40 mb-3" />
+            <p className="text-sm font-semibold text-foreground">No compliance results</p>
+            <p className="text-xs text-muted-foreground mt-1">
               No rule-based mappings found. Try running the AI deep analysis.
             </p>
           </CardContent>

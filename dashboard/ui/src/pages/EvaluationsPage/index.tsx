@@ -147,16 +147,12 @@ const EVALS: EvalType[] = [
 ];
 
 function StatusBadge({ status }: { status: Status }) {
-  const cls =
-    status === "live"
-      ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
-      : status === "cli"
-        ? "bg-amber-500/12 text-amber-600 dark:text-amber-400 border-amber-500/30"
-        : "bg-muted text-muted-foreground border-border";
+  const variant =
+    status === "live" ? "success" : status === "cli" ? "info" : "neutral";
   return (
-    <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${cls}`}>
+    <Badge variant={variant} className="rounded-[4px] px-1.5 text-[11px]">
       {STATUS_LABEL[status]}
-    </span>
+    </Badge>
   );
 }
 
@@ -183,7 +179,7 @@ function EvalCard({ e, hue }: { e: EvalType; hue: string }) {
         <p className="text-xs text-muted-foreground flex-1">{e.desc}</p>
         <div className="flex flex-wrap gap-1">
           {e.metrics.map((m) => (
-            <Badge key={m} variant="secondary" className="text-[10px] font-mono">
+            <Badge key={m} variant="secondary" className="rounded-[4px] px-1.5 text-[11px] font-mono font-normal text-muted-foreground">
               {m}
             </Badge>
           ))}
@@ -211,8 +207,9 @@ function EvalCard({ e, hue }: { e: EvalType; hue: string }) {
   );
 }
 
-const SEC = "var(--eval-sec, #e05365)";
-const QUAL = "var(--eval-qual, #12a594)";
+// Categorical axis hues (no status meaning): chart-4 / chart-2 tokens from theme.css.
+const SEC = "var(--chart-4)";
+const QUAL = "var(--chart-2)";
 
 /** Score change vs the previous run of the SAME dataset (regression signal). */
 function scoreDelta(reports: QualityReportMeta[], idx: number): number | null {
@@ -265,17 +262,17 @@ const CAUSE_META: Record<
   http: {
     label: "Endpoint (HTTP)",
     hint: "The endpoint returned a non-2xx status — a transport/server-side failure, not a wrong answer. Start here: it's your code.",
-    cls: "text-destructive border-destructive/40 bg-destructive/10",
+    cls: "text-danger-strong border-danger-border bg-danger-soft",
   },
   error: {
     label: "Execution error",
     hint: "The row couldn't be executed or scored (timeout, malformed response, parse failure). Usually the endpoint or the response schema.",
-    cls: "text-amber-700 dark:text-amber-300 border-amber-500/40 bg-amber-500/10",
+    cls: "text-warning-strong border-warning-border bg-warning-soft",
   },
   correctness: {
     label: "Wrong answer",
     hint: "The endpoint responded fine (2xx) but the output was scored incorrect — a prompt / logic / quality issue, not a transport bug.",
-    cls: "text-muted-foreground border-border bg-muted",
+    cls: "text-muted-foreground border-border bg-secondary",
   },
 };
 
@@ -285,6 +282,7 @@ function CopyButton({ text, title }: { text: string; title?: string }) {
     <button
       type="button"
       title={title ?? "Copy"}
+      aria-label={title ?? "Copy"}
       onClick={async (e) => {
         e.stopPropagation();
         try {
@@ -298,7 +296,7 @@ function CopyButton({ text, title }: { text: string; title?: string }) {
       className="text-muted-foreground hover:text-foreground shrink-0"
     >
       {done ? (
-        <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+        <Check className="w-3 h-3 text-success" />
       ) : (
         <Copy className="w-3 h-3" />
       )}
@@ -327,16 +325,16 @@ function rowState(r: QualityResultRow): RowState {
   return r.error ? "ERR" : r.pass ? "PASS" : "FAIL";
 }
 const STATE_STYLE: Record<RowState, string> = {
-  PASS: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400 border-emerald-500/30",
-  FAIL: "bg-destructive/10 text-destructive border-destructive/40",
-  ERR: "bg-amber-500/12 text-amber-700 dark:text-amber-400 border-amber-500/30",
+  PASS: "bg-success-soft text-success-strong border-success-border",
+  FAIL: "bg-danger-soft text-danger-strong border-danger-border",
+  ERR: "bg-warning-soft text-warning-strong border-warning-border",
 };
 
 /** The colored PASS / FAIL / ERR chip, used in the list and the detail header. */
 function StatePill({ state }: { state: RowState }) {
   return (
     <span
-      className={`inline-flex items-center text-[10.5px] font-bold tracking-wide px-1.5 py-0.5 rounded-md border ${STATE_STYLE[state]}`}
+      className={`inline-flex h-5 items-center text-[11px] font-semibold tracking-wide px-1.5 rounded-[4px] border ${STATE_STYLE[state]}`}
     >
       {state}
     </span>
@@ -357,13 +355,13 @@ function TraceField({
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
           {label}
         </span>
         <CopyButton text={value} title={`Copy ${label.toLowerCase()}`} />
       </div>
       <pre
-        className={`whitespace-pre-wrap break-words rounded-md border border-border bg-muted/40 p-3 text-[12.5px] leading-relaxed max-h-72 overflow-y-auto ${mono ? "font-mono" : ""}`}
+        className={`whitespace-pre-wrap break-words rounded-lg border border-border bg-muted p-3 text-xs leading-relaxed text-foreground max-h-72 overflow-y-auto ${mono ? "font-mono" : ""}`}
       >
         {value}
       </pre>
@@ -384,17 +382,17 @@ function ToolDiff({
   const extra = actual.filter((t) => !expSet.has(t));
   return (
     <div className="space-y-1.5">
-      <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+      <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
         Tool calls (expected vs actual)
       </span>
       <div className="flex flex-wrap gap-1.5">
         {expected.map((t) => (
           <span
             key={`e-${t}`}
-            className={`text-[11px] font-mono rounded-md px-2 py-1 border ${
+            className={`text-[11px] font-mono rounded-[4px] px-1.5 py-0.5 border ${
               actSet.has(t)
-                ? "border-emerald-500/40 bg-emerald-500/5 text-emerald-700 dark:text-emerald-300"
-                : "border-destructive/50 bg-destructive/5 text-destructive line-through"
+                ? "border-success-border bg-success-soft text-success-strong"
+                : "border-danger-border bg-danger-soft text-danger-strong line-through"
             }`}
             title={actSet.has(t) ? "called ✓" : "expected but NOT called"}
           >
@@ -404,7 +402,7 @@ function ToolDiff({
         {extra.map((t) => (
           <span
             key={`x-${t}`}
-            className="text-[11px] font-mono rounded-md px-2 py-1 border border-amber-500/50 bg-amber-500/5 text-amber-700 dark:text-amber-300"
+            className="text-[11px] font-mono rounded-[4px] px-1.5 py-0.5 border border-warning-border bg-warning-soft text-warning-strong"
             title="called but NOT expected (extra)"
           >
             +{t}
@@ -438,10 +436,10 @@ function RecordListItem({
       type="button"
       onClick={onSelect}
       aria-current={active}
-      className={`w-full text-left rounded-lg border px-3 py-2.5 transition-colors ${
+      className={`w-full text-left rounded-lg border px-3 py-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${
         active
-          ? "border-primary/50 bg-primary/5 ring-1 ring-primary/20"
-          : "border-border hover:bg-muted/50"
+          ? "border-primary/40 bg-accent"
+          : "border-border bg-card hover:bg-muted"
       }`}
     >
       <div className="flex items-center gap-2">
@@ -451,20 +449,20 @@ function RecordListItem({
         <StatePill state={state} />
         {cause && (
           <span
-            className={`text-[10px] rounded px-1.5 py-0.5 border shrink-0 ${CAUSE_META[cause].cls}`}
+            className={`inline-flex h-5 items-center text-[11px] font-medium rounded-[4px] px-1.5 border shrink-0 ${CAUSE_META[cause].cls}`}
             title={CAUSE_META[cause].hint}
           >
             {CAUSE_META[cause].label}
           </span>
         )}
-        <span className="ml-auto text-[11px] font-semibold tabular-nums text-muted-foreground shrink-0">
+        <span className="ml-auto text-xs font-semibold tabular-nums text-foreground shrink-0">
           {r.score.toFixed(2)}
         </span>
       </div>
-      <p className="mt-1.5 text-[12.5px] leading-snug text-foreground/90 line-clamp-2">
+      <p className="mt-1.5 text-[13px] leading-snug text-foreground line-clamp-2">
         {r.row.input || r.row.name || "—"}
       </p>
-      <div className="mt-1.5 flex items-center gap-2 text-[10.5px] text-muted-foreground">
+      <div className="mt-1.5 flex items-center gap-2 text-[11px] text-muted-foreground">
         <span className="font-mono">{r.metric}</span>
         <span aria-hidden>·</span>
         <span>{r.scorer}</span>
@@ -474,8 +472,8 @@ function RecordListItem({
             <span
               className={
                 r.statusCode < 200 || r.statusCode >= 300
-                  ? "text-destructive font-medium"
-                  : ""
+                  ? "text-danger-strong font-medium tabular-nums"
+                  : "tabular-nums"
               }
             >
               {r.statusCode}
@@ -525,7 +523,7 @@ function RecordDetail({
         <StatePill state={state} />
         {cause && (
           <span
-            className={`text-[11px] rounded-md px-2 py-0.5 border ${CAUSE_META[cause].cls}`}
+            className={`inline-flex h-5 items-center text-[11px] font-medium rounded-[4px] px-1.5 border ${CAUSE_META[cause].cls}`}
             title={CAUSE_META[cause].hint}
           >
             {CAUSE_META[cause].label}
@@ -547,7 +545,8 @@ function RecordDetail({
             onClick={onPrev}
             disabled={!hasPrev}
             title="Previous record (↑)"
-            className="grid place-items-center w-7 h-7 rounded-md border border-border text-muted-foreground hover:bg-muted disabled:opacity-40 disabled:pointer-events-none"
+            aria-label="Previous record"
+            className="grid place-items-center w-7 h-7 rounded-lg border border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40 disabled:pointer-events-none"
           >
             <ChevronUp className="w-4 h-4" />
           </button>
@@ -556,7 +555,8 @@ function RecordDetail({
             onClick={onNext}
             disabled={!hasNext}
             title="Next record (↓)"
-            className="grid place-items-center w-7 h-7 rounded-md border border-border text-muted-foreground hover:bg-muted disabled:opacity-40 disabled:pointer-events-none"
+            aria-label="Next record"
+            className="grid place-items-center w-7 h-7 rounded-lg border border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40 disabled:pointer-events-none"
           >
             <ChevronDown className="w-4 h-4" />
           </button>
@@ -564,21 +564,21 @@ function RecordDetail({
       </div>
 
       {/* meta strip */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-border px-4 py-2.5 text-[11.5px] text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-border bg-muted px-4 py-2 text-xs text-muted-foreground">
         {r.row.task && (
-          <Badge variant="secondary" className="text-[10.5px]">
+          <Badge variant="secondary" className="rounded-[4px] px-1.5 text-[11px]">
             {r.row.task}
           </Badge>
         )}
-        <Badge variant="outline" className="text-[10.5px]">
+        <Badge variant="outline" className="rounded-[4px] bg-card px-1.5 text-[11px]">
           {r.scorer}-scored
         </Badge>
         <span
-          className={`flex items-center gap-1 ${httpBad ? "text-destructive font-medium" : ""}`}
+          className={`flex items-center gap-1 tabular-nums ${httpBad ? "text-danger-strong font-medium" : ""}`}
         >
           HTTP {r.statusCode || "—"}
         </span>
-        <span className="flex items-center gap-1">
+        <span className="flex items-center gap-1 tabular-nums">
           <Clock className="w-3.5 h-3.5" />
           {r.responseTimeMs} ms
         </span>
@@ -591,7 +591,7 @@ function RecordDetail({
       <div className="p-4 space-y-4">
         {/* why it failed */}
         {cause && (
-          <div className={`rounded-lg border p-3 text-[12px] leading-relaxed ${CAUSE_META[cause].cls}`}>
+          <div className={`rounded-lg border p-3 text-xs leading-relaxed ${CAUSE_META[cause].cls}`}>
             <span className="font-semibold">{CAUSE_META[cause].label}: </span>
             {CAUSE_META[cause].hint}
             {r.error && (
@@ -642,18 +642,18 @@ function MetricStat({
   const pct = Math.round(mean * 100);
   const tone =
     pct >= 80
-      ? "text-emerald-600 dark:text-emerald-400"
+      ? "text-success-strong"
       : pct >= 50
-        ? "text-amber-600 dark:text-amber-400"
-        : "text-destructive";
+        ? "text-warning-strong"
+        : "text-danger-strong";
   return (
-    <div className="rounded-lg border border-border bg-card px-3 py-2 min-w-[9rem]">
-      <div className="text-[10.5px] font-mono text-muted-foreground truncate" title={name}>
+    <div className="px-4 py-3 min-w-[9rem] flex-1">
+      <div className="text-[11px] font-mono text-muted-foreground truncate" title={name}>
         {name}
       </div>
       <div className="flex items-baseline gap-1.5">
-        <span className={`text-lg font-semibold tabular-nums ${tone}`}>{pct}%</span>
-        <span className="text-[11px] text-muted-foreground tabular-nums">
+        <span className={`text-2xl font-semibold tabular-nums ${tone}`}>{pct}%</span>
+        <span className="text-xs text-muted-foreground tabular-nums">
           {passed}/{count}
         </span>
       </div>
@@ -711,7 +711,7 @@ function ReportTrace({ report }: { report: QualityEvalReport }) {
   return (
     <div className="space-y-4">
       {/* per-metric scores */}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap rounded-xl border border-border bg-card divide-x divide-border overflow-hidden">
         {Object.entries(report.summary.byMetric).map(([m, v]) => (
           <MetricStat key={m} name={m} mean={v.mean} passed={v.passed} count={v.count} />
         ))}
@@ -720,7 +720,7 @@ function ReportTrace({ report }: { report: QualityEvalReport }) {
       {/* failure triage — click a cause to filter */}
       {failing > 0 && (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
             {failing} failing
           </span>
           {(["http", "error", "correctness"] as FailCause[])
@@ -733,7 +733,7 @@ function ReportTrace({ report }: { report: QualityEvalReport }) {
                   type="button"
                   title={CAUSE_META[c].hint}
                   onClick={() => setCauseFilter(on ? null : c)}
-                  className={`text-[11px] rounded-md px-2 py-1 border ${CAUSE_META[c].cls} ${on ? "ring-1 ring-current" : ""}`}
+                  className={`inline-flex h-7 items-center text-xs font-medium tabular-nums rounded-lg px-2 border ${CAUSE_META[c].cls} ${on ? "ring-2 ring-primary/40" : "hover:opacity-90"}`}
                 >
                   {CAUSE_META[c].label}: {causeCounts[c]}
                 </button>
@@ -752,7 +752,7 @@ function ReportTrace({ report }: { report: QualityEvalReport }) {
         <div className="relative flex-1 min-w-52 max-w-md">
           <Search className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <input
-            className="w-full h-9 rounded-md border border-border bg-background pl-8 pr-2 text-[13px]"
+            className="w-full h-8 rounded-lg border border-input bg-card pl-8 pr-2 text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
             placeholder="Search input / response / reasoning / tool…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -761,6 +761,7 @@ function ReportTrace({ report }: { report: QualityEvalReport }) {
         <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer select-none">
           <input
             type="checkbox"
+            className="accent-primary"
             checked={failuresOnly}
             onChange={(e) => setFailuresOnly(e.target.checked)}
           />
@@ -817,8 +818,13 @@ function ReportTrace({ report }: { report: QualityEvalReport }) {
 function pctOfThreshold(t: number): number {
   return Math.round((t <= 1 ? t * 100 : t));
 }
-function scoreHue(score: number): string {
-  return score >= 70 ? "#12a594" : score >= 40 ? "#f59e0b" : "#e05365";
+/** Score threshold → status token classes (success ≥ 70, warning ≥ 40, else danger). */
+function scoreHue(score: number): { stroke: string; fill: string; bar: string } {
+  return score >= 70
+    ? { stroke: "stroke-success", fill: "fill-success-strong", bar: "bg-success" }
+    : score >= 40
+      ? { stroke: "stroke-warning", fill: "fill-warning-strong", bar: "bg-warning" }
+      : { stroke: "stroke-danger", fill: "fill-danger-strong", bar: "bg-danger" };
 }
 
 /** A compact themed score dial for the run cards / focused header. */
@@ -841,8 +847,7 @@ function ScoreDial({ score, size = 64 }: { score: number; size?: number }) {
         cy={size / 2}
         r={r}
         fill="none"
-        stroke="currentColor"
-        className="text-border"
+        className="stroke-border"
         strokeWidth={sw}
       />
       <circle
@@ -850,7 +855,7 @@ function ScoreDial({ score, size = 64 }: { score: number; size?: number }) {
         cy={size / 2}
         r={r}
         fill="none"
-        stroke={hue}
+        className={hue.stroke}
         strokeWidth={sw}
         strokeLinecap="round"
         strokeDasharray={c}
@@ -862,9 +867,8 @@ function ScoreDial({ score, size = 64 }: { score: number; size?: number }) {
         y="50%"
         dominantBaseline="central"
         textAnchor="middle"
-        fill={hue}
         fontSize={size * 0.3}
-        className="font-bold tabular-nums"
+        className={`font-semibold tabular-nums ${hue.fill}`}
       >
         {s}
       </text>
@@ -888,7 +892,7 @@ function QualityRunCard({
     <button
       type="button"
       onClick={() => navigate(`/evaluations/${encodeURIComponent(meta.filename)}`)}
-      className="group text-left rounded-xl border border-border bg-card p-4 transition-all hover:border-primary/40 hover:shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+      className="group text-left rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/40 hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
     >
       <div className="flex items-start gap-4">
         <ScoreDial score={meta.score} />
@@ -899,7 +903,7 @@ function QualityRunCard({
             </h3>
             {delta !== null && delta !== 0 && (
               <span
-                className={`inline-flex items-center gap-0.5 text-[11px] font-medium shrink-0 ${delta > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-destructive"}`}
+                className={`inline-flex items-center gap-0.5 text-[11px] font-semibold tabular-nums shrink-0 ${delta > 0 ? "text-success-strong" : "text-danger-strong"}`}
                 title="vs. the previous run of the same dataset"
               >
                 {delta > 0 ? (
@@ -928,10 +932,10 @@ function QualityRunCard({
 
       {/* pass-rate bar + counts */}
       <div className="mt-3.5">
-        <div className="h-1.5 rounded-full bg-muted overflow-hidden">
+        <div className="h-1.5 rounded-full bg-secondary overflow-hidden">
           <div
-            className="h-full rounded-full"
-            style={{ width: `${passPct}%`, background: hue }}
+            className={`h-full rounded-full ${hue.bar}`}
+            style={{ width: `${passPct}%` }}
           />
         </div>
         <div className="mt-2 flex items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground flex-wrap">
@@ -942,14 +946,14 @@ function QualityRunCard({
             /{meta.total} passed
           </span>
           {failing > 0 && (
-            <span className="text-destructive">{failing} failing</span>
+            <span className="text-danger-strong tabular-nums">{failing} failing</span>
           )}
           {meta.errors > 0 && (
-            <span className="text-amber-600 dark:text-amber-400">
+            <span className="text-warning-strong tabular-nums">
               {meta.errors} errors
             </span>
           )}
-          <span className="ml-auto">pass ≥ {pctOfThreshold(meta.threshold)}%</span>
+          <span className="ml-auto tabular-nums">pass ≥ {pctOfThreshold(meta.threshold)}%</span>
         </div>
       </div>
     </button>
@@ -1007,24 +1011,24 @@ export function EvaluationRunPage() {
   const s = report?.summary;
 
   return (
-    <div className="p-6 space-y-5">
+    <div className="p-6 space-y-4">
       <button
         type="button"
         onClick={() => navigate("/evaluations")}
         className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
       >
-        <ArrowLeft className="w-4 h-4" />
+        <ArrowLeft className="w-3.5 h-3.5" />
         Back to Evaluations
       </button>
 
       {loading && (
-        <div className="flex items-center gap-2 text-sm text-muted-foreground py-12 justify-center">
+        <div className="flex items-center gap-2 text-[13px] text-muted-foreground py-12 justify-center">
           <Loader2 className="w-4 h-4 animate-spin" /> Loading report…
         </div>
       )}
 
       {error && !loading && (
-        <div className="flex items-center gap-2 text-sm text-destructive py-12 justify-center">
+        <div className="flex items-center gap-2 text-[13px] text-danger-strong py-12 justify-center">
           <AlertTriangle className="w-4 h-4" /> {error}
         </div>
       )}
@@ -1032,15 +1036,15 @@ export function EvaluationRunPage() {
       {report && s && (
         <>
           {/* focused run header */}
-          <div className="rounded-xl border border-border bg-card p-5">
-            <div className="flex items-start gap-5 flex-wrap">
+          <div className="rounded-xl border border-border bg-card p-4">
+            <div className="flex items-start gap-4 flex-wrap">
               <ScoreDial score={s.score} size={84} />
               <div className="min-w-0 flex-1">
                 <h1 className="text-lg font-semibold text-foreground break-words">
                   {shortName(report.dataset ?? filename ?? "report")}
                 </h1>
                 <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                  <Badge variant="outline" className="text-[10.5px]">
+                  <Badge variant="outline" className="rounded-[4px] bg-card px-1.5 text-[11px]">
                     {report.targetUrl || "unknown target"}
                   </Badge>
                   <span className="flex items-center gap-1">
@@ -1050,22 +1054,22 @@ export function EvaluationRunPage() {
                   <span>pass threshold ≥ {pctOfThreshold(report.passThreshold)}%</span>
                 </div>
                 {/* headline counts */}
-                <div className="mt-3 flex flex-wrap gap-4 text-sm">
+                <div className="mt-3 flex flex-wrap gap-4 text-[13px]">
                   <span>
-                    <span className="font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+                    <span className="font-semibold tabular-nums text-success-strong">
                       {s.passed}
                     </span>{" "}
                     <span className="text-muted-foreground">passed</span>
                   </span>
                   <span>
-                    <span className="font-semibold tabular-nums text-destructive">
+                    <span className="font-semibold tabular-nums text-danger-strong">
                       {Math.max(0, s.total - s.passed - s.errors)}
                     </span>{" "}
                     <span className="text-muted-foreground">failing</span>
                   </span>
                   {s.errors > 0 && (
                     <span>
-                      <span className="font-semibold tabular-nums text-amber-600 dark:text-amber-400">
+                      <span className="font-semibold tabular-nums text-warning-strong">
                         {s.errors}
                       </span>{" "}
                       <span className="text-muted-foreground">errors</span>
@@ -1128,7 +1132,7 @@ export function EvaluationsPage() {
   const qual = EVALS.filter((e) => e.axis === "quality");
 
   return (
-    <div className="p-6 space-y-6" style={{ ["--eval-sec" as string]: "#e05365", ["--eval-qual" as string]: "#12a594" }}>
+    <div className="p-6 space-y-6">
       <div className="flex items-center gap-2.5">
         <Gauge className="w-5 h-5 text-primary" />
         <div>
@@ -1209,7 +1213,7 @@ export function EvaluationsPage() {
         <Database className="w-3.5 h-3.5" />
         Generate the datasets these evals run on in the{" "}
         <button
-          className="text-primary underline underline-offset-2"
+          className="text-primary hover:underline"
           onClick={() => window.location.assign("#/datasets")}
         >
           Datasets
