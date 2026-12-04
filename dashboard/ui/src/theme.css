@@ -43,11 +43,33 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  /* App-specific colors */
+  /* Status colors. The bare name is the solid fill (dots, bars, charts);
+     -soft / -strong / -border are for badges and banners: soft background,
+     strong text (4.5:1 on soft), matching border. */
   --color-danger: #e11d48;
-  --color-success: #059669;
+  --color-danger-soft: #ffe4e6;
+  --color-danger-strong: #9f1239;
+  --color-danger-border: #fecdd3;
   --color-warning: #ea580c;
+  --color-warning-soft: #ffedd5;
+  --color-warning-strong: #9a3412;
+  --color-warning-border: #fed7aa;
+  --color-caution: #ca8a04;
+  --color-caution-soft: #fef9c3;
+  --color-caution-strong: #854d0e;
+  --color-caution-border: #fde68a;
+  --color-success: #059669;
+  --color-success-soft: #d1fae5;
+  --color-success-strong: #065f46;
+  --color-success-border: #a7f3d0;
   --color-info: #2563eb;
+  --color-info-soft: #dbeafe;
+  --color-info-strong: #1e40af;
+  --color-info-border: #bfdbfe;
+
+  /* Flat, border-first surfaces: cards and rows carry no resting shadow. */
+  --shadow-xs: 0 0 #0000;
+  --shadow-sm: 0 0 #0000;
 
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
@@ -58,38 +80,39 @@
 }
 
 :root {
-  --background: #f7f8fa;
+  /* Light enterprise theme */
+  --background: #f4f4f5;
   --foreground: #18181b;
   --card: #ffffff;
   --card-foreground: #18181b;
   --popover: #ffffff;
   --popover-foreground: #18181b;
-  --primary: #4f46e5;
+  --primary: #4338ca;
   --primary-foreground: #ffffff;
-  --secondary: #f4f4f6;
+  --secondary: #f4f4f5;
   --secondary-foreground: #18181b;
-  --muted: #f4f4f6;
-  --muted-foreground: #6b7280;
+  --muted: #fafafa;
+  --muted-foreground: #52525b;
   --accent: #eef2ff;
-  --accent-foreground: #4338ca;
-  --destructive: #e11d48;
-  --border: #e6e7eb;
-  --input: #e6e7eb;
-  --ring: #4f46e5;
-  --chart-1: #4f46e5;
+  --accent-foreground: #3730a3;
+  --destructive: #be123c;
+  --border: #e4e4e7;
+  --input: #d4d4d8;
+  --ring: #4338ca;
+  --chart-1: #4338ca;
   --chart-2: #059669;
   --chart-3: #ea580c;
   --chart-4: #e11d48;
   --chart-5: #ca8a04;
-  --radius: 0.625rem;
+  --radius: 0.375rem;
   --sidebar: #ffffff;
   --sidebar-foreground: #18181b;
-  --sidebar-primary: #4f46e5;
+  --sidebar-primary: #4338ca;
   --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: #eef2ff;
-  --sidebar-accent-foreground: #4338ca;
-  --sidebar-border: #e6e7eb;
-  --sidebar-ring: #4f46e5;
+  --sidebar-accent-foreground: #3730a3;
+  --sidebar-border: #e4e4e7;
+  --sidebar-ring: #4338ca;
 }
 
 @layer base {
@@ -98,7 +121,7 @@
   }
   body {
     @apply bg-background text-foreground font-sans antialiased;
-    font-size: 14px;
+    font-size: 13px;
     line-height: 1.5;
     letter-spacing: -0.011em;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
