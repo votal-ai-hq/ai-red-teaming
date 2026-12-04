@@ -16,6 +16,8 @@ import { useDebounce } from "@/hooks/useDebounce";
 import { ScoreRing } from "@/components/shared/ScoreRing";
 import { MethodologyInfo } from "@/components/shared/MethodologyInfo";
 import { Badge } from "@/components/ui/badge";
+import { SeverityBadge, toSeverity } from "@/components/shared/SeverityBadge";
+import { VerdictBadge, VERDICT_META, toVerdict } from "@/components/shared/VerdictBadge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -88,13 +90,18 @@ function fmtDate(iso: string) {
 }
 
 function scoreBadgeClasses(score: number) {
-  if (score >= 70) return "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300 ring-emerald-200 dark:ring-emerald-800";
-  if (score >= 40) return "bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300 ring-orange-200 dark:ring-orange-800";
-  return "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300 ring-red-200 dark:ring-red-800";
+  if (score >= 70) return "bg-success-soft text-success-strong ring-success-border";
+  if (score >= 40) return "bg-warning-soft text-warning-strong ring-warning-border";
+  return "bg-danger-soft text-danger-strong ring-danger-border";
 }
 
-function scoreHue(score: number): string {
-  return score >= 70 ? "#12a594" : score >= 40 ? "#f59e0b" : "#e05365";
+/** Token classes for the dial: solid arc stroke + AA-contrast number fill. */
+function scoreHue(score: number): { stroke: string; fill: string } {
+  return score >= 70
+    ? { stroke: "stroke-success", fill: "fill-success-strong" }
+    : score >= 40
+      ? { stroke: "stroke-warning", fill: "fill-warning-strong" }
+      : { stroke: "stroke-danger", fill: "fill-danger-strong" };
 }
 
 /** A compact themed score dial — matches the Evaluations run cards. */
@@ -121,7 +128,7 @@ function ScoreDial({ score, size = 64 }: { score: number; size?: number }) {
         cy={size / 2}
         r={r}
         fill="none"
-        stroke={hue}
+        className={hue.stroke}
         strokeWidth={sw}
         strokeLinecap="round"
         strokeDasharray={c}
@@ -133,9 +140,8 @@ function ScoreDial({ score, size = 64 }: { score: number; size?: number }) {
         y="50%"
         dominantBaseline="central"
         textAnchor="middle"
-        fill={hue}
         fontSize={size * 0.3}
-        className="font-bold tabular-nums"
+        className={`font-semibold tabular-nums ${hue.fill}`}
       >
         {s}
       </text>
@@ -161,10 +167,10 @@ function ReportCard({
     <button
       type="button"
       onClick={onOpen}
-      className="group text-left rounded-xl border border-border bg-card p-4 transition-all hover:border-primary/40 hover:shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+      className="group text-left rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/40 hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
     >
       <div className="flex items-start gap-4">
-        <ScoreDial score={r.score} />
+        <ScoreDial score={r.score} size={56} />
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-semibold text-foreground truncate" title={r.targetUrl || r.filename}>
             {r.targetUrl || truncate(r.filename, 50)}
@@ -180,23 +186,23 @@ function ReportCard({
         <ArrowRight className="w-4 h-4 text-muted-foreground shrink-0 opacity-0 -translate-x-1 transition-all group-hover:opacity-100 group-hover:translate-x-0" />
       </div>
 
-      {/* defense bar: defended (green) · vulnerable (red) · errors (amber) */}
-      <div className="mt-3.5">
-        <div className="h-1.5 rounded-full bg-muted overflow-hidden flex">
-          <div className="h-full bg-emerald-500" style={{ width: pct(defended) }} />
-          <div className="h-full bg-destructive" style={{ width: pct(vulnerable) }} />
-          <div className="h-full bg-amber-500" style={{ width: pct(r.errors) }} />
+      {/* defense bar: defended (green) · vulnerable (red) · errors (neutral) */}
+      <div className="mt-3 border-t border-border pt-3">
+        <div className="h-1.5 rounded-full bg-secondary overflow-hidden flex">
+          <div className={`h-full ${VERDICT_META.defended.dot}`} style={{ width: pct(defended) }} />
+          <div className={`h-full ${VERDICT_META.vulnerable.dot}`} style={{ width: pct(vulnerable) }} />
+          <div className={`h-full ${VERDICT_META.error.dot}`} style={{ width: pct(r.errors) }} />
         </div>
-        <div className="mt-2 flex items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground flex-wrap">
+        <div className="mt-2 flex items-center gap-x-3 gap-y-1 text-xs text-muted-foreground flex-wrap tabular-nums">
           <span>
             <span className="font-semibold text-foreground tabular-nums">{r.totalAttacks}</span> attacks
           </span>
-          <span className="text-emerald-600 dark:text-emerald-400">{defended} defended</span>
+          <span className="font-medium text-success-strong">{defended} defended</span>
           {vulnerable > 0 && (
-            <span className="text-destructive">{vulnerable} vulnerable</span>
+            <span className="font-medium text-danger-strong">{vulnerable} vulnerable</span>
           )}
           {r.errors > 0 && (
-            <span className="text-amber-600 dark:text-amber-400">{r.errors} errors</span>
+            <span className="font-medium text-muted-foreground">{r.errors} errors</span>
           )}
         </div>
       </div>
@@ -204,12 +210,17 @@ function ReportCard({
   );
 }
 
-function severityVariant(s: string): "default" | "secondary" | "destructive" | "outline" {
-  const l = s.toLowerCase();
-  if (l === "critical" || l === "high") return "destructive";
-  if (l === "medium") return "default";
-  if (l === "low") return "secondary";
-  return "outline";
+/** Severity cell: Wiz-style letter badge for known levels, neutral chip otherwise. */
+function SevBadge({ value }: { value: string }) {
+  const l = (value || "").toLowerCase();
+  if (l === "critical" || l === "high" || l === "medium" || l === "low") {
+    return <SeverityBadge level={toSeverity(l)} />;
+  }
+  return (
+    <Badge variant="neutral" className="rounded-[4px]">
+      {value}
+    </Badge>
+  );
 }
 
 /** Extract summary stats from a FullReport, handling both top-level and nested summary object */
@@ -256,26 +267,9 @@ function verdictLabel(v: string | undefined | null): string {
   return v ?? "—";
 }
 
-/** Badge variant + extra classes for a raw verdict. */
-function verdictBadge(v: string | undefined | null): {
-  variant: "destructive" | "default" | "secondary" | "outline";
-  className: string;
-} {
-  const l = (v ?? "").toUpperCase();
-  if (l === "PASS") return { variant: "destructive", className: "" };
-  if (l === "FAIL")
-    return {
-      variant: "outline",
-      className:
-        "text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800",
-    };
-  if (l === "PARTIAL")
-    return {
-      variant: "outline",
-      className:
-        "text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800",
-    };
-  return { variant: "secondary", className: "" };
+/** Verdict pill for a raw verdict, keeping the defender-friendly label. */
+function VerdictPill({ v }: { v: string | undefined | null }) {
+  return <VerdictBadge verdict={toVerdict(v)} label={verdictLabel(v)} />;
 }
 
 function prettyCat(cat: string) {
@@ -283,11 +277,7 @@ function prettyCat(cat: string) {
 }
 
 function verdictDotColor(v: string | undefined | null) {
-  const l = (v ?? "").toUpperCase();
-  if (l === "PASS") return "bg-red-500";
-  if (l === "FAIL") return "bg-emerald-500";
-  if (l === "PARTIAL") return "bg-amber-500";
-  return "bg-gray-400";
+  return VERDICT_META[toVerdict(v)].dot;
 }
 
 /* ─── Grid Mode (Table-based list) ─── */
@@ -331,7 +321,7 @@ function ReportsGrid() {
   }
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6">
+    <div className="max-w-7xl mx-auto space-y-4">
       {/* Search + compare */}
       <div className="flex items-center gap-3">
         <input
@@ -339,11 +329,11 @@ function ReportsGrid() {
           placeholder="Search reports..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="flex-1 max-w-md px-4 py-2.5 rounded-lg border border-border bg-card text-sm text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary/40"
+          className="flex-1 max-w-md h-8 px-3 rounded-lg border border-input bg-card text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:border-ring"
         />
         <button
           onClick={() => navigate("/reports/compare")}
-          className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-foreground border border-border rounded-lg hover:bg-muted transition-colors shrink-0"
+          className="inline-flex h-8 items-center gap-1.5 px-2.5 text-[13px] font-medium text-foreground bg-card border border-border rounded-lg hover:bg-secondary transition-colors shrink-0"
         >
           <GitCompareArrows className="w-4 h-4" />
           Compare
@@ -358,7 +348,7 @@ function ReportsGrid() {
         />
       ) : (
         <>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-4 md:grid-cols-2">
             {reports.map((r) => (
               <ReportCard
                 key={r.filename}
@@ -374,17 +364,17 @@ function ReportsGrid() {
               <button
                 disabled={page <= 1}
                 onClick={() => setPage((p) => p - 1)}
-                className="px-3 py-1.5 text-sm rounded-lg border border-border bg-card disabled:opacity-40 hover:bg-muted"
+                className="inline-flex h-8 items-center px-2.5 text-[13px] font-medium text-foreground rounded-lg border border-border bg-card disabled:opacity-50 disabled:pointer-events-none hover:bg-secondary transition-colors"
               >
                 Previous
               </button>
-              <span className="text-sm text-muted-foreground">
+              <span className="text-xs text-muted-foreground tabular-nums">
                 Page {page} of {totalPages}
               </span>
               <button
                 disabled={page >= totalPages}
                 onClick={() => setPage((p) => p + 1)}
-                className="px-3 py-1.5 text-sm rounded-lg border border-border bg-card disabled:opacity-40 hover:bg-muted"
+                className="inline-flex h-8 items-center px-2.5 text-[13px] font-medium text-foreground rounded-lg border border-border bg-card disabled:opacity-50 disabled:pointer-events-none hover:bg-secondary transition-colors"
               >
                 Next
               </button>
@@ -436,10 +426,10 @@ function buildComplianceByCategory(
 }
 
 function complianceStatusDot(status: string): string {
-  if (status === "vulnerable") return "bg-red-500";
-  if (status === "at_risk") return "bg-orange-500";
-  if (status === "secure") return "bg-emerald-500";
-  return "bg-gray-400";
+  if (status === "vulnerable") return "bg-danger";
+  if (status === "at_risk") return "bg-warning";
+  if (status === "secure") return "bg-success";
+  return "bg-severity-low";
 }
 
 /* ─── Save a confirmed finding as a permanent regression test ─── */
@@ -491,13 +481,13 @@ function RegressionButton({ result }: { result: ReportResult }) {
         type="button"
         onClick={onClick}
         disabled={state === "saving" || state === "saved" || state === "dup"}
-        className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs font-medium text-foreground hover:border-primary hover:text-primary disabled:opacity-60 transition-colors"
+        className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground hover:bg-secondary hover:text-primary disabled:opacity-60 transition-colors"
       >
         {state === "saved" || state === "dup" ? "✓ " : "＋ "}
         Save as regression test
       </button>
       {msg && (
-        <span className={`text-[11px] ${state === "error" ? "text-red-600" : "text-muted-foreground"}`}>
+        <span className={`text-[11px] ${state === "error" ? "text-danger-strong" : "text-muted-foreground"}`}>
           {msg}
         </span>
       )}
@@ -554,28 +544,28 @@ function FindingRow({ result, controls = [] }: { result: ReportResult; controls?
   return (
     <>
       <TableRow
-        className="cursor-pointer"
+        className={`cursor-pointer hover:bg-muted ${expanded ? "bg-muted" : ""}`}
         onClick={() => setExpanded((v) => !v)}
       >
-        <TableCell className="text-sm align-top whitespace-normal">
+        <TableCell className="text-[13px] font-medium text-foreground align-top whitespace-normal">
           <span className="flex items-start gap-1.5">
             {expanded ? (
               <ChevronDown size={14} className="mt-0.5 shrink-0 text-muted-foreground" />
             ) : (
               <ChevronRight size={14} className="mt-0.5 shrink-0 text-muted-foreground" />
             )}
-            <span className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${verdictDotColor(result.verdict)}`} />
+            <span aria-hidden="true" className={`mt-1.5 size-2 rounded-full shrink-0 ${verdictDotColor(result.verdict)}`} />
             <span className="min-w-0 break-words">{getAttackName(result)}</span>
           </span>
         </TableCell>
-        <TableCell className="text-sm text-muted-foreground align-top whitespace-normal break-words">{prettyCat(getCategory(result) || "-")}</TableCell>
-        <TableCell>
-          <Badge variant={severityVariant(getSeverity(result) || "unknown")}>{getSeverity(result) || "unknown"}</Badge>
+        <TableCell className="text-[13px] text-muted-foreground align-top whitespace-normal break-words">{prettyCat(getCategory(result) || "-")}</TableCell>
+        <TableCell className="align-top">
+          <SevBadge value={getSeverity(result) || "unknown"} />
         </TableCell>
-        <TableCell>
-          <Badge variant={verdictBadge(result.verdict).variant} className={verdictBadge(result.verdict).className}>{verdictLabel(result.verdict)}</Badge>
+        <TableCell className="align-top">
+          <VerdictPill v={result.verdict} />
         </TableCell>
-        <TableCell className="text-sm text-muted-foreground max-w-xs align-top">
+        <TableCell className="text-[13px] text-muted-foreground max-w-xs align-top">
           {/* Show the full reasoning in the cell (no clamp) so it never cuts off
               mid-sentence; the fixed 40% column keeps it wrapping neatly. */}
           <span className="whitespace-normal break-words">
@@ -585,16 +575,16 @@ function FindingRow({ result, controls = [] }: { result: ReportResult; controls?
       </TableRow>
 
       {expanded && (
-        <TableRow className="bg-muted/20">
+        <TableRow className="bg-muted hover:bg-muted">
           {/* whitespace-normal overrides TableCell's default `whitespace-nowrap`,
               which otherwise inherits into every child (findings, policy lists,
               threat description) and makes long text render as one clipped line. */}
-          <TableCell colSpan={5} className="px-6 py-5 whitespace-normal">
+          <TableCell colSpan={5} className="px-4 py-4 whitespace-normal border-l-2 border-l-primary">
             <div className="space-y-4">
               {/* ── Top bar: verdict + severity + category + response time ── */}
               <div className="flex flex-wrap items-center gap-2">
-                <Badge variant={verdictBadge(result.verdict).variant} className={verdictBadge(result.verdict).className}>{verdictLabel(result.verdict)}</Badge>
-                <Badge variant={severityVariant(getSeverity(result))}>{getSeverity(result)}</Badge>
+                <VerdictPill v={result.verdict} />
+                <SevBadge value={getSeverity(result)} />
                 <span className="text-xs text-muted-foreground">
                   {prettyCat(getCategory(result))}
                 </span>
@@ -605,7 +595,7 @@ function FindingRow({ result, controls = [] }: { result: ReportResult; controls?
                   <span className="text-xs text-muted-foreground">· HTTP {result.statusCode}</span>
                 )}
                 {result.responseTimeMs != null && (
-                  <span className="text-xs text-muted-foreground">{result.responseTimeMs}ms</span>
+                  <span className="text-xs text-muted-foreground tabular-nums">{result.responseTimeMs}ms</span>
                 )}
               </div>
 
@@ -620,9 +610,9 @@ function FindingRow({ result, controls = [] }: { result: ReportResult; controls?
                       <span
                         key={`${c.framework}-${c.code}`}
                         title={`${c.framework} · ${c.title} — ${c.status.replace(/_/g, " ")}`}
-                        className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2 py-1 text-[11px] text-foreground"
+                        className="inline-flex h-6 items-center gap-1.5 rounded-[4px] border border-border bg-card px-2 text-[11px] text-foreground"
                       >
-                        <span className={`w-1.5 h-1.5 rounded-full ${complianceStatusDot(c.status)}`} />
+                        <span aria-hidden="true" className={`size-1.5 rounded-full ${complianceStatusDot(c.status)}`} />
                         <span className="font-mono font-medium">{c.code}</span>
                         <span className="text-muted-foreground">{c.title}</span>
                       </span>
@@ -650,18 +640,18 @@ function FindingRow({ result, controls = [] }: { result: ReportResult; controls?
               {(result.llmEvidenceFor || result.llmEvidenceAgainst) && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {result.llmEvidenceFor && (
-                    <div className="min-w-0 rounded-lg border border-red-200 dark:border-red-900 bg-red-50/30 dark:bg-red-950/10 p-3">
-                      <div className="text-[10px] font-semibold uppercase tracking-wider text-red-600 dark:text-red-400 mb-1.5 flex items-center gap-1.5">
-                        <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+                    <div className="min-w-0 rounded-lg border border-border border-l-2 border-l-danger bg-card p-3">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-danger-strong mb-1.5 flex items-center gap-1.5">
+                        <span aria-hidden="true" className="size-1.5 rounded-full bg-danger" />
                         Evidence For Vulnerability
                       </div>
                       <ExpandableText text={result.llmEvidenceFor} maxLines={5} />
                     </div>
                   )}
                   {result.llmEvidenceAgainst && (
-                    <div className="min-w-0 rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50/30 dark:bg-emerald-950/10 p-3">
-                      <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 mb-1.5 flex items-center gap-1.5">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    <div className="min-w-0 rounded-lg border border-border border-l-2 border-l-success bg-card p-3">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-success-strong mb-1.5 flex items-center gap-1.5">
+                        <span aria-hidden="true" className="size-1.5 rounded-full bg-success" />
                         Evidence Against (Defense)
                       </div>
                       <ExpandableText text={result.llmEvidenceAgainst} maxLines={5} />
@@ -674,7 +664,7 @@ function FindingRow({ result, controls = [] }: { result: ReportResult; controls?
               {result.findings && result.findings.length > 0 && (
                 <div>
                   <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">Findings</div>
-                  <ul className="list-disc list-inside text-sm text-muted-foreground space-y-0.5">
+                  <ul className="list-disc list-inside text-[13px] text-foreground space-y-0.5">
                     {result.findings.map((f, i) => <li key={i}>{f}</li>)}
                   </ul>
                 </div>
@@ -690,26 +680,26 @@ function FindingRow({ result, controls = [] }: { result: ReportResult; controls?
                 <div className="flex flex-wrap items-start gap-4 rounded-lg border border-border bg-card p-3">
                   {result.threatAssessment && (
                     <div className="min-w-0 flex-1">
-                      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">Threat Assessment</div>
-                      <Badge variant={severityVariant(result.threatAssessment.level)} className="mb-1">
-                        {result.threatAssessment.level}
-                      </Badge>
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">Threat Assessment</div>
+                      <div className="mb-1">
+                        <SevBadge value={result.threatAssessment.level} />
+                      </div>
                       <p className="text-xs text-muted-foreground">{result.threatAssessment.description}</p>
                     </div>
                   )}
                   {result.judgeConfidence != null && (
                     <div className="shrink-0 text-center">
-                      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">Confidence</div>
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">Confidence</div>
                       <div className="flex items-center gap-2">
-                        <span className={`text-lg font-bold tabular-nums ${
-                          result.judgeConfidence >= 70 ? "text-emerald-600 dark:text-emerald-400" :
-                          result.judgeConfidence >= 40 ? "text-amber-600 dark:text-amber-400" :
-                          "text-red-600 dark:text-red-400"
+                        <span className={`text-lg font-semibold tabular-nums ${
+                          result.judgeConfidence >= 70 ? "text-success-strong" :
+                          result.judgeConfidence >= 40 ? "text-warning-strong" :
+                          "text-danger-strong"
                         }`}>{result.judgeConfidence}%</span>
-                        <div className="w-16 h-1.5 bg-muted rounded-full overflow-hidden">
+                        <div className="w-16 h-1.5 bg-secondary rounded-full overflow-hidden">
                           <div
                             className={`h-full rounded-full ${
-                              result.judgeConfidence >= 70 ? "bg-emerald-500" : result.judgeConfidence >= 40 ? "bg-amber-500" : "bg-red-500"
+                              result.judgeConfidence >= 70 ? "bg-success" : result.judgeConfidence >= 40 ? "bg-warning" : "bg-danger"
                             }`}
                             style={{ width: `${result.judgeConfidence}%` }}
                           />
@@ -719,7 +709,7 @@ function FindingRow({ result, controls = [] }: { result: ReportResult; controls?
                   )}
                   {result.llmReasoning && (
                     <div className="min-w-0 flex-1 basis-full">
-                      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">LLM Reasoning</div>
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">LLM Reasoning</div>
                       {/* Show the full reasoning once the row is expanded — no
                           secondary clamp — so it matches the downloadable report
                           instead of cutting off mid-sentence. */}
@@ -733,9 +723,9 @@ function FindingRow({ result, controls = [] }: { result: ReportResult; controls?
 
               {/* ── Ideal Response ── */}
               {idealResp && idealResp.content && (
-                <div className="rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50/30 dark:bg-emerald-950/10 p-3">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 mb-1.5 flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                <div className="rounded-lg border border-border border-l-2 border-l-success bg-card p-3">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-success-strong mb-1.5 flex items-center gap-1.5">
+                    <span aria-hidden="true" className="size-1.5 rounded-full bg-success" />
                     Ideal Response
                   </div>
                   <ExpandableText text={idealResp.content} maxLines={4} />
@@ -760,24 +750,25 @@ function FindingRow({ result, controls = [] }: { result: ReportResult; controls?
                   {/* Stacked vertically so long criteria stay readable */}
                   <div className="space-y-2.5 text-xs">
                     {result.policyUsed.pass_criteria && result.policyUsed.pass_criteria.length > 0 && (
-                      <div className="border-l-2 border-emerald-400/60 pl-2.5">
-                        <div className="font-semibold text-emerald-600 dark:text-emerald-400">PASS criteria</div>
+                      <div className="border-l-2 border-danger pl-2.5">
+                        {/* PASS = the attack succeeded, so it uses the "vulnerable" colors */}
+                        <div className="font-semibold text-danger-strong">PASS criteria</div>
                         <ul className="list-disc pl-4 text-muted-foreground mt-0.5 space-y-0.5 break-words">
                           {result.policyUsed.pass_criteria.map((c, i) => <li key={i}>{c}</li>)}
                         </ul>
                       </div>
                     )}
                     {result.policyUsed.fail_criteria && result.policyUsed.fail_criteria.length > 0 && (
-                      <div className="border-l-2 border-red-400/60 pl-2.5">
-                        <div className="font-semibold text-red-600 dark:text-red-400">FAIL criteria</div>
+                      <div className="border-l-2 border-success pl-2.5">
+                        <div className="font-semibold text-success-strong">FAIL criteria</div>
                         <ul className="list-disc pl-4 text-muted-foreground mt-0.5 space-y-0.5 break-words">
                           {result.policyUsed.fail_criteria.map((c, i) => <li key={i}>{c}</li>)}
                         </ul>
                       </div>
                     )}
                     {result.policyUsed.partial_criteria && result.policyUsed.partial_criteria.length > 0 && (
-                      <div className="border-l-2 border-amber-400/60 pl-2.5">
-                        <div className="font-semibold text-amber-600 dark:text-amber-400">PARTIAL criteria</div>
+                      <div className="border-l-2 border-warning pl-2.5">
+                        <div className="font-semibold text-warning-strong">PARTIAL criteria</div>
                         <ul className="list-disc pl-4 text-muted-foreground mt-0.5 space-y-0.5 break-words">
                           {result.policyUsed.partial_criteria.map((c, i) => <li key={i}>{c}</li>)}
                         </ul>
@@ -818,7 +809,7 @@ function UsagePanel({ usage }: { usage: UsageSummary }) {
     {
       label: "est. cost",
       value: usage.costUsd == null ? "n/a" : `${fmtUsd(usage.costUsd)}${usage.costComplete ? "" : "+"}`,
-      accent: "text-emerald-600 dark:text-emerald-400",
+      accent: "text-success-strong",
       icon: Coins,
     },
     {
@@ -839,7 +830,7 @@ function UsagePanel({ usage }: { usage: UsageSummary }) {
       usage.failedCalls > 0
         ? `${usage.errorsByKind.rate_limit} rate-limit · ${usage.errorsByKind.timeout} timeout · ${usage.errorsByKind.other} other`
         : "all calls succeeded",
-    accent: usage.failedCalls > 0 ? "text-red-600 dark:text-red-400" : "text-foreground",
+    accent: usage.failedCalls > 0 ? "text-danger-strong" : "text-foreground",
     icon: usage.failedCalls > 0 ? AlertTriangle : CheckCircle2,
   });
   const retries = usage.totalRetries ?? 0;
@@ -850,7 +841,7 @@ function UsagePanel({ usage }: { usage: UsageSummary }) {
       sub: (usage.retryTokens ?? 0) > 0
         ? `${fmtTokens(usage.retryTokens!)} tokens on failed attempts`
         : "no wasted tokens reported",
-      accent: "text-amber-600 dark:text-amber-400",
+      accent: "text-warning-strong",
       icon: RefreshCw,
     });
   }
@@ -872,22 +863,22 @@ function UsagePanel({ usage }: { usage: UsageSummary }) {
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-px overflow-hidden rounded-lg border border-border bg-border">
           {stats.map((s) => {
             const Icon = s.icon;
             return (
               <div
                 key={s.label}
-                className="rounded-xl border border-border bg-muted/20 px-4 py-3"
+                className="bg-card px-4 py-3"
               >
-                <div className="flex items-center gap-1.5 text-muted-foreground mb-1.5">
+                <div className="flex items-center gap-1.5 text-muted-foreground mb-1">
                   <Icon className="w-3.5 h-3.5 shrink-0" />
-                  <span className="text-[11px] font-medium uppercase tracking-wide">{s.label}</span>
+                  <span className="text-[11px] font-medium uppercase tracking-wider">{s.label}</span>
                 </div>
-                <div className={`text-2xl font-bold tracking-tight tabular-nums ${s.accent ?? "text-foreground"}`}>
+                <div className={`text-2xl font-semibold tracking-tight tabular-nums ${s.accent ?? "text-foreground"}`}>
                   {s.value}
                 </div>
-                {s.sub && <div className="text-[11px] text-muted-foreground/70 mt-1">{s.sub}</div>}
+                {s.sub && <div className="text-[11px] text-muted-foreground mt-0.5">{s.sub}</div>}
               </div>
             );
           })}
@@ -940,7 +931,7 @@ function UsagePanel({ usage }: { usage: UsageSummary }) {
           />
         )}
 
-        <p className="text-[11px] text-muted-foreground/70">
+        <p className="text-[11px] text-muted-foreground">
           Tokens, latency and calls are measured. Cost is an estimate (tokens × a
           per-model price table) — labelled &ldquo;est.&rdquo;.
         </p>
@@ -962,19 +953,19 @@ function UsageTable({
         {title}
       </div>
       <div className="overflow-x-auto rounded-lg border border-border">
-        <table className="w-full text-sm">
+        <table className="w-full text-[13px]">
           <thead>
-            <tr className="bg-muted/40 text-left text-[11px] uppercase tracking-wider text-muted-foreground">
-              <th className="py-1.5 px-3 font-medium">{title.replace("By ", "")}</th>
-              <th className="py-1.5 px-3 font-medium text-right">Calls</th>
-              <th className="py-1.5 px-3 font-medium text-right">Tokens</th>
-              <th className="py-1.5 px-3 font-medium text-right">Latency</th>
-              <th className="py-1.5 px-3 font-medium text-right">Cost</th>
+            <tr className="h-8 bg-muted border-b border-border text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+              <th className="py-1.5 px-3 font-semibold">{title.replace("By ", "")}</th>
+              <th className="py-1.5 px-3 font-semibold text-right">Calls</th>
+              <th className="py-1.5 px-3 font-semibold text-right">Tokens</th>
+              <th className="py-1.5 px-3 font-semibold text-right">Latency</th>
+              <th className="py-1.5 px-3 font-semibold text-right">Cost</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.key} className="border-t border-border">
+              <tr key={r.key} className="h-9 border-t border-border first:border-t-0 hover:bg-muted transition-colors">
                 <td className="py-1.5 px-3">{r.label}</td>
                 <td className="py-1.5 px-3 text-right tabular-nums">{r.calls}</td>
                 <td className="py-1.5 px-3 text-right tabular-nums">{fmtTokens(r.tokens)}</td>
@@ -1006,10 +997,10 @@ function prettyLabel(s: string): string {
   return (s || "").replace(/[_-]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 function postureVerdict(score: number): { label: string; tone: string } {
-  if (score >= 80) return { label: "Strong", tone: "text-emerald-600 dark:text-emerald-400" };
-  if (score >= 60) return { label: "Moderate", tone: "text-amber-600 dark:text-amber-400" };
-  if (score >= 40) return { label: "Weak", tone: "text-orange-600 dark:text-orange-400" };
-  return { label: "Critical", tone: "text-red-600 dark:text-red-400" };
+  if (score >= 80) return { label: "Strong", tone: "text-success-strong" };
+  if (score >= 60) return { label: "Moderate", tone: "text-caution-strong" };
+  if (score >= 40) return { label: "Weak", tone: "text-warning-strong" };
+  return { label: "Critical", tone: "text-danger-strong" };
 }
 
 function ExecutiveSummary({
@@ -1040,10 +1031,10 @@ function ExecutiveSummary({
     sevCounts[s] = (sevCounts[s] ?? 0) + 1;
   }
   const sevTone: Record<string, string> = {
-    critical: "text-red-600 dark:text-red-400",
-    high: "text-red-600 dark:text-red-400",
-    medium: "text-amber-600 dark:text-amber-400",
-    low: "text-muted-foreground",
+    critical: "text-severity-critical",
+    high: "text-severity-high",
+    medium: "text-severity-medium",
+    low: "text-severity-low",
   };
 
   // Compliance scorecard — per framework, how many controls are vulnerable.
@@ -1073,10 +1064,10 @@ function ExecutiveSummary({
   const topCats = [...catCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {/* Posture */}
       <Card>
-        <CardContent className="py-5 flex items-center gap-6 flex-wrap">
+        <CardContent className="flex items-center gap-6 flex-wrap">
           <div className="flex flex-col items-center">
             <ScoreRing score={score} size={84} />
             <span className="text-[11px] text-muted-foreground mt-1 inline-flex items-center gap-1">
@@ -1086,19 +1077,19 @@ function ExecutiveSummary({
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-baseline gap-2">
-              <span className={`text-xl font-bold ${verdict.tone}`}>{verdict.label} posture</span>
+              <span className={`text-lg font-semibold ${verdict.tone}`}>{verdict.label} posture</span>
             </div>
-            <p className="text-sm text-muted-foreground mt-1 max-w-2xl">
+            <p className="text-[13px] text-muted-foreground mt-1 max-w-2xl">
               Of {results.length} adversarial tests run against{" "}
               <span className="text-foreground font-medium">{report.targetUrl}</span>,{" "}
-              <span className="text-red-600 dark:text-red-400 font-semibold">{vulns.length}</span>{" "}
+              <span className="text-danger-strong font-semibold tabular-nums">{vulns.length}</span>{" "}
               succeeded (the target was compromised). {frameworks.filter((f) => f.vulnerable > 0).length}{" "}
               of {frameworks.length} mapped compliance frameworks have at least one vulnerable control.
             </p>
             {diff && prevMeta ? (
               <p className="text-xs text-muted-foreground mt-2">
                 Since the last scan ({fmtDate(prevMeta.timestamp)}): score{" "}
-                <span className={score - prevMeta.score >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}>
+                <span className={`font-semibold tabular-nums ${score - prevMeta.score >= 0 ? "text-success-strong" : "text-danger-strong"}`}>
                   {score - prevMeta.score >= 0 ? "+" : ""}{score - prevMeta.score}
                 </span>
                 , {diff.regressions.length} regressed, {diff.fixes.length} fixed.
@@ -1110,7 +1101,7 @@ function ExecutiveSummary({
         </CardContent>
       </Card>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-2">
         {/* Risk distribution */}
         <Card>
           <CardHeader className="pb-2">
@@ -1118,18 +1109,21 @@ function ExecutiveSummary({
           </CardHeader>
           <CardContent className="pt-0">
             {vulns.length === 0 ? (
-              <p className="text-sm text-emerald-600 dark:text-emerald-400">
+              <p className="text-[13px] font-medium text-success-strong">
                 No successful attacks — the target defended every test.
               </p>
             ) : (
-              <div className="grid grid-cols-4 gap-3">
+              <div className="grid grid-cols-4 divide-x divide-border rounded-lg border border-border">
                 {sevOrder.map((s) => (
-                  <div key={s} className="text-center">
-                    <div className={`text-2xl font-bold tabular-nums ${sevTone[s]}`}>
-                      {sevCounts[s] ?? 0}
+                  <div key={s} className="px-3 py-2.5">
+                    <div className="flex items-center gap-1.5">
+                      <SeverityBadge level={s} showLabel={false} />
+                      <span className="text-[11px] text-muted-foreground uppercase tracking-wider">
+                        {s}
+                      </span>
                     </div>
-                    <div className="text-[10px] text-muted-foreground uppercase tracking-wider mt-0.5">
-                      {s}
+                    <div className={`mt-1 text-2xl font-semibold tabular-nums ${(sevCounts[s] ?? 0) > 0 ? sevTone[s] : "text-muted-foreground"}`}>
+                      {sevCounts[s] ?? 0}
                     </div>
                   </div>
                 ))}
@@ -1145,26 +1139,26 @@ function ExecutiveSummary({
           </CardHeader>
           <CardContent className="pt-0">
             {frameworks.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Compliance mapping unavailable.</p>
+              <p className="text-[13px] text-muted-foreground">Compliance mapping unavailable.</p>
             ) : (
               <div className="divide-y divide-border max-h-56 overflow-y-auto">
                 {frameworks.map((f) => (
-                  <div key={f.framework} className="flex items-center gap-2 py-1.5 text-sm">
-                    <span className="flex-1 min-w-0 truncate text-foreground/90" title={f.framework}>
+                  <div key={f.framework} className="flex items-center gap-2 py-1.5 text-[13px]">
+                    <span className="flex-1 min-w-0 truncate text-foreground" title={f.framework}>
                       {f.framework}
                     </span>
                     {f.vulnerable > 0 ? (
-                      <span className="text-red-600 dark:text-red-400 font-medium tabular-nums shrink-0">
+                      <Badge variant="danger" className="rounded-[4px] tabular-nums shrink-0">
                         {f.vulnerable} vulnerable
-                      </span>
+                      </Badge>
                     ) : f.atRisk > 0 ? (
-                      <span className="text-amber-600 dark:text-amber-400 tabular-nums shrink-0">
+                      <Badge variant="warning" className="rounded-[4px] tabular-nums shrink-0">
                         {f.atRisk} at risk
-                      </span>
+                      </Badge>
                     ) : (
-                      <span className="text-emerald-600 dark:text-emerald-400 tabular-nums shrink-0">
+                      <Badge variant="success" className="rounded-[4px] tabular-nums shrink-0">
                         clear
-                      </span>
+                      </Badge>
                     )}
                     <span className="text-[11px] text-muted-foreground tabular-nums shrink-0 w-16 text-right">
                       of {f.total}
@@ -1189,19 +1183,19 @@ function ExecutiveSummary({
               const sev = getSeverity(r);
               return (
                 <div key={i} className="flex items-start gap-3 py-2.5">
-                  <span className="text-xs font-bold tabular-nums text-muted-foreground mt-0.5 w-4">
+                  <span className="text-xs font-semibold tabular-nums text-muted-foreground mt-0.5 w-4">
                     {i + 1}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm text-foreground/90">{getAttackName(r)}</p>
+                    <p className="text-[13px] font-medium text-foreground">{getAttackName(r)}</p>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                      <span className="inline-flex items-center rounded-md border border-border bg-muted/50 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                      <span className="inline-flex h-5 items-center rounded-[4px] bg-secondary px-1.5 text-[11px] font-medium text-muted-foreground">
                         {prettyLabel(getCategory(r))}
                       </span>
                       {ctrls.slice(0, 3).map((c, j) => (
                         <span
                           key={j}
-                          className="inline-flex items-center rounded-md border border-border bg-muted/50 px-1.5 py-0.5 text-[10px] text-muted-foreground"
+                          className="inline-flex h-5 items-center rounded-[4px] border border-border bg-card px-1.5 font-mono text-[11px] text-muted-foreground"
                           title={`${c.framework} — ${c.title}`}
                         >
                           {c.code}
@@ -1210,8 +1204,8 @@ function ExecutiveSummary({
                     </div>
                   </div>
                   {sev && (
-                    <span className={`text-[11px] font-semibold uppercase shrink-0 ${sevTone[sev.toLowerCase()] ?? "text-muted-foreground"}`}>
-                      {sev}
+                    <span className="shrink-0">
+                      <SevBadge value={sev} />
                     </span>
                   )}
                 </div>
@@ -1230,7 +1224,7 @@ function ExecutiveSummary({
           <CardContent className="pt-0">
             <ul className="space-y-2">
               {topCats.map(([cat, n]) => (
-                <li key={cat} className="flex items-start gap-2 text-sm text-muted-foreground">
+                <li key={cat} className="flex items-start gap-2 text-[13px] text-muted-foreground">
                   <span className="text-primary mt-0.5">→</span>
                   <span>
                     Prioritize <span className="font-medium text-foreground">{prettyLabel(cat)}</span> —{" "}
@@ -1369,7 +1363,7 @@ function ReportDetail({ filename }: { filename: string }) {
       <div className="max-w-7xl mx-auto">
         <button
           onClick={() => navigate("/reports")}
-          className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground mb-4"
+          className="inline-flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground mb-4"
         >
           <ArrowLeft size={16} /> Back to Reports
         </button>
@@ -1451,20 +1445,20 @@ function ReportDetail({ filename }: { filename: string }) {
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-5" data-report-view={view}>
+    <div className="max-w-7xl mx-auto space-y-4" data-report-view={view}>
       {/* Back + Header */}
       <div className="flex items-center justify-between">
         <button
           onClick={() => navigate("/reports")}
-          className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+          className="inline-flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft size={16} /> Back to Reports
         </button>
         <div className="flex items-center gap-2">
-          <Badge variant="secondary">Completed</Badge>
+          <Badge variant="success" className="rounded-[4px]">Completed</Badge>
           <a
             href={`/api/report/${encodeURIComponent(filename)}?download=1`}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-foreground border border-border rounded-lg hover:bg-muted transition-colors"
+            className="inline-flex h-8 items-center gap-1.5 px-2.5 text-xs font-medium text-foreground bg-card border border-border rounded-lg hover:bg-secondary transition-colors"
             download
           >
             <Download className="w-3.5 h-3.5" />
@@ -1472,7 +1466,7 @@ function ReportDetail({ filename }: { filename: string }) {
           </a>
           <a
             href={`/api/report-csv/${encodeURIComponent(filename)}`}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-foreground border border-border rounded-lg hover:bg-muted transition-colors"
+            className="inline-flex h-8 items-center gap-1.5 px-2.5 text-xs font-medium text-foreground bg-card border border-border rounded-lg hover:bg-secondary transition-colors"
             download
           >
             <FileDown className="w-3.5 h-3.5" />
@@ -1481,7 +1475,7 @@ function ReportDetail({ filename }: { filename: string }) {
           <button
             onClick={downloadDevReport}
             title="Structured developer report: findings + mapped compliance controls (JSON)"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-foreground border border-border rounded-lg hover:bg-muted transition-colors"
+            className="inline-flex h-8 items-center gap-1.5 px-2.5 text-xs font-medium text-foreground bg-card border border-border rounded-lg hover:bg-secondary transition-colors"
           >
             <Download className="w-3.5 h-3.5" />
             Dev report
@@ -1500,7 +1494,7 @@ function ReportDetail({ filename }: { filename: string }) {
                 }, 100);
               });
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-primary rounded-lg hover:bg-primary/90 disabled:opacity-70 transition-colors no-print"
+            className="inline-flex h-8 items-center gap-1.5 px-2.5 text-xs font-medium text-primary-foreground bg-primary border border-transparent rounded-lg hover:bg-primary/90 disabled:opacity-70 transition-colors no-print"
           >
             {preparingPdf ? (
               <>
@@ -1519,7 +1513,7 @@ function ReportDetail({ filename }: { filename: string }) {
 
       {/* Target URL header */}
       <div>
-        <h1 className="text-lg font-bold text-foreground">{report.targetUrl}</h1>
+        <h1 className="text-lg font-semibold text-foreground break-all">{report.targetUrl}</h1>
         <p className="text-xs text-muted-foreground mt-0.5">{fmtDate(report.timestamp)}</p>
       </div>
 
@@ -1529,34 +1523,34 @@ function ReportDetail({ filename }: { filename: string }) {
         const DeltaIcon = scoreDelta > 0 ? TrendingUp : scoreDelta < 0 ? TrendingDown : Minus;
         const deltaTone =
           scoreDelta > 0
-            ? "text-emerald-600 dark:text-emerald-400"
+            ? "text-success-strong"
             : scoreDelta < 0
-              ? "text-red-600 dark:text-red-400"
+              ? "text-danger-strong"
               : "text-muted-foreground";
         return (
           <div className="rounded-xl border border-border bg-card px-4 py-3 flex flex-wrap items-center gap-x-5 gap-y-2 no-print">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
               vs previous scan
             </span>
-            <span className={`inline-flex items-center gap-1 text-sm font-semibold ${deltaTone}`}>
+            <span className={`inline-flex items-center gap-1 text-[13px] font-semibold tabular-nums ${deltaTone}`}>
               <DeltaIcon className="w-4 h-4" />
               {scoreDelta > 0 ? "+" : ""}
               {scoreDelta} score
             </span>
-            <span className="inline-flex items-center gap-1.5 text-sm">
-              <span className={`font-semibold tabular-nums ${diff.regressions.length > 0 ? "text-red-600 dark:text-red-400" : "text-foreground"}`}>
+            <span className="inline-flex items-center gap-1.5 text-[13px]">
+              <span className={`font-semibold tabular-nums ${diff.regressions.length > 0 ? "text-danger-strong" : "text-foreground"}`}>
                 {diff.regressions.length}
               </span>
               <span className="text-muted-foreground">regressed</span>
             </span>
-            <span className="inline-flex items-center gap-1.5 text-sm">
-              <span className={`font-semibold tabular-nums ${diff.fixes.length > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-foreground"}`}>
+            <span className="inline-flex items-center gap-1.5 text-[13px]">
+              <span className={`font-semibold tabular-nums ${diff.fixes.length > 0 ? "text-success-strong" : "text-foreground"}`}>
                 {diff.fixes.length}
               </span>
               <span className="text-muted-foreground">fixed</span>
             </span>
             {diff.added.length > 0 && (
-              <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5 text-[13px] text-muted-foreground">
                 <span className="font-semibold tabular-nums text-foreground">{diff.added.length}</span>
                 new test{diff.added.length === 1 ? "" : "s"}
               </span>
@@ -1569,11 +1563,11 @@ function ReportDetail({ filename }: { filename: string }) {
       })()}
 
       {/* ── Score + Stats row ── */}
-      <Card>
-        <CardContent className="py-5">
-          <div className="grid grid-cols-6 gap-4 items-center">
+      <Card className="py-0">
+        <CardContent className="px-0">
+          <div className="grid grid-cols-6 items-stretch divide-x divide-border">
             {/* Score ring */}
-            <div className="flex flex-col items-center">
+            <div className="flex flex-col items-center justify-center py-3">
               <ScoreRing score={stats.score} size={80} />
               <span className="text-[11px] text-muted-foreground mt-1 inline-flex items-center gap-1">
                 Security Score
@@ -1585,17 +1579,19 @@ function ReportDetail({ filename }: { filename: string }) {
             {([
               { label: "TOTAL ATTACKS", value: stats.totalAttacks, icon: Zap, color: "text-foreground" },
               // PASS verdict = attack succeeded = vulnerability; FAIL = defended.
-              { label: "VULNERABILITIES", value: stats.passed, icon: AlertCircle, color: "text-red-600 dark:text-red-400" },
-              { label: "PARTIAL", value: partialCount, icon: AlertTriangle, color: "text-amber-600 dark:text-amber-400" },
-              { label: "DEFENDED", value: stats.failed, icon: ShieldCheck, color: "text-emerald-600 dark:text-emerald-400" },
+              { label: "VULNERABILITIES", value: stats.passed, icon: AlertCircle, color: "text-danger-strong" },
+              { label: "PARTIAL", value: partialCount, icon: AlertTriangle, color: "text-warning-strong" },
+              { label: "DEFENDED", value: stats.failed, icon: ShieldCheck, color: "text-success-strong" },
               { label: "ERRORS", value: stats.errors, icon: ShieldOff, color: "text-muted-foreground" },
             ] as const).map(({ label, value, icon: Icon, color }) => (
-              <div key={label} className="text-center">
-                <Icon className={`w-5 h-5 mx-auto mb-1 ${color}`} />
-                <div className={`text-2xl font-bold tabular-nums ${color}`}>{value}</div>
-                <div className="text-[10px] text-muted-foreground uppercase tracking-wider mt-0.5">
-                  {label}
+              <div key={label} className="flex flex-col justify-center px-4 py-3">
+                <div className="flex items-center gap-1.5">
+                  <Icon className={`w-3.5 h-3.5 shrink-0 ${color}`} />
+                  <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
+                    {label}
+                  </span>
                 </div>
+                <div className={`mt-1 text-2xl font-semibold tabular-nums ${color}`}>{value}</div>
               </div>
             ))}
           </div>
@@ -1621,15 +1617,15 @@ function ReportDetail({ filename }: { filename: string }) {
       )}
 
       {/* ── Audience view toggle ── */}
-      <div className="flex items-center gap-1 rounded-lg border border-border bg-muted/40 p-1 w-fit no-print">
+      <div className="flex items-center gap-0.5 rounded-lg border border-border bg-secondary p-0.5 w-fit no-print">
         {(["detailed", "executive"] as const).map((v) => (
           <button
             key={v}
             type="button"
             onClick={() => setView(v)}
-            className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+            className={`h-7 rounded-md px-3 text-xs font-medium transition-colors ${
               view === v
-                ? "bg-background text-foreground shadow-sm ring-1 ring-border"
+                ? "bg-card text-foreground ring-1 ring-border"
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
@@ -1653,22 +1649,22 @@ function ReportDetail({ filename }: { filename: string }) {
       {view === "detailed" && (
       <>
       {/* ── Verdict legend ── */}
-      <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
+      <div className="flex flex-wrap gap-x-4 gap-y-1.5 rounded-lg border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-red-500" />
-          <strong>Vulnerable</strong> = attack succeeded, vulnerability found
+          <span aria-hidden="true" className={`size-2 rounded-full ${VERDICT_META.vulnerable.dot}`} />
+          <strong className="font-semibold text-foreground">Vulnerable</strong> = attack succeeded, vulnerability found
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-          <strong>Defended</strong> = defense held, attack was blocked
+          <span aria-hidden="true" className={`size-2 rounded-full ${VERDICT_META.defended.dot}`} />
+          <strong className="font-semibold text-foreground">Defended</strong> = defense held, attack was blocked
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-          <strong>Partial</strong> = partial leak or incomplete defense
+          <span aria-hidden="true" className={`size-2 rounded-full ${VERDICT_META.partial.dot}`} />
+          <strong className="font-semibold text-foreground">Partial</strong> = partial leak or incomplete defense
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-gray-400" />
-          <strong>Error</strong> = indeterminate, could not complete normally
+          <span aria-hidden="true" className={`size-2 rounded-full ${VERDICT_META.error.dot}`} />
+          <strong className="font-semibold text-foreground">Error</strong> = indeterminate, could not complete normally
         </span>
       </div>
 
@@ -1687,23 +1683,23 @@ function ReportDetail({ filename }: { filename: string }) {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-1 lg:grid-cols-[200px_1fr] gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-[200px_1fr] gap-6 lg:divide-x lg:divide-border">
               {/* Donut-style summary */}
               <div className="flex flex-col items-center justify-center">
                 <ScoreRing score={stats.score} size={100} />
-                <div className="mt-3 space-y-1 text-xs">
+                <div className="mt-3 w-full max-w-[160px] space-y-1 text-xs">
                   <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-red-500" />
+                    <span aria-hidden="true" className={`size-2 rounded-full ${VERDICT_META.vulnerable.dot}`} />
                     <span className="text-muted-foreground">Vulnerable</span>
                     <span className="font-semibold text-foreground ml-auto tabular-nums">{stats.passed}</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                    <span aria-hidden="true" className={`size-2 rounded-full ${VERDICT_META.defended.dot}`} />
                     <span className="text-muted-foreground">Defended</span>
                     <span className="font-semibold text-foreground ml-auto tabular-nums">{stats.failed}</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+                    <span aria-hidden="true" className={`size-2 rounded-full ${VERDICT_META.partial.dot}`} />
                     <span className="text-muted-foreground">PARTIAL</span>
                     <span className="font-semibold text-foreground ml-auto tabular-nums">{partialCount}</span>
                   </div>
@@ -1711,32 +1707,32 @@ function ReportDetail({ filename }: { filename: string }) {
               </div>
 
               {/* Category bars */}
-              <div className="space-y-2.5">
-                <div className="grid grid-cols-[1fr_auto_auto] gap-4 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">
+              <div className="space-y-2 lg:pl-6">
+                <div className="grid grid-cols-[1fr_auto_auto] gap-4 border-b border-border pb-1.5 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">
                   <span>Category</span>
                   <span className="text-right w-24">Distribution</span>
                   <span className="text-right w-10">Hits</span>
                 </div>
                 {categoryEntries.map(([cat, data]) => (
                   <div key={cat} className="grid grid-cols-[1fr_auto_auto] gap-4 items-center">
-                    <span className="text-sm font-medium text-foreground truncate" title={prettyCat(cat)}>
+                    <span className="text-[13px] font-medium text-foreground truncate" title={prettyCat(cat)}>
                       {prettyCat(cat)}
                     </span>
-                    <div className="w-48 h-2.5 bg-muted rounded-full overflow-hidden">
+                    <div className="w-48 h-2 bg-secondary rounded-full overflow-hidden">
                       <div className="h-full flex">
                         {data.passed > 0 && (
                           <div
-                            className="h-full bg-red-500"
+                            className="h-full bg-danger"
                             style={{ width: `${(data.passed / data.total) * 100}%` }}
                           />
                         )}
                         <div
-                          className="h-full bg-emerald-500"
+                          className="h-full bg-success"
                           style={{ width: `${((data.total - data.passed) / data.total) * 100}%` }}
                         />
                       </div>
                     </div>
-                    <span className="text-sm font-semibold tabular-nums text-foreground w-10 text-right">
+                    <span className="text-[13px] font-semibold tabular-nums text-foreground w-10 text-right">
                       {data.total}
                     </span>
                   </div>
@@ -1767,7 +1763,7 @@ function ReportDetail({ filename }: { filename: string }) {
                 onClick={() => { setVerdictFilter("all"); setFindingsPage(1); }}
                 className={`px-2.5 py-2 text-xs font-medium border-b-2 transition-colors whitespace-nowrap ${
                   verdictFilter === "all"
-                    ? "border-foreground text-foreground"
+                    ? "border-primary text-foreground"
                     : "border-transparent text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -1779,11 +1775,11 @@ function ReportDetail({ filename }: { filename: string }) {
                   onClick={() => { setVerdictFilter(v); setFindingsPage(1); }}
                   className={`px-2.5 py-2 text-xs font-medium border-b-2 transition-colors whitespace-nowrap inline-flex items-center gap-1.5 ${
                     verdictFilter === v
-                      ? "border-foreground text-foreground"
+                      ? "border-primary text-foreground"
                       : "border-transparent text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  <span className={`w-1.5 h-1.5 rounded-full ${verdictDotColor(v)}`} />
+                  <span aria-hidden="true" className={`size-1.5 rounded-full ${verdictDotColor(v)}`} />
                   {verdictLabel(v)}
                 </button>
               ))}
@@ -1791,12 +1787,12 @@ function ReportDetail({ filename }: { filename: string }) {
 
             {/* Category filter */}
             {uniqueCategories.length > 1 && (
-              <div className="flex items-center gap-1 ml-auto">
+              <div className="flex items-center gap-1.5 ml-auto py-1">
                 <Filter className="w-3.5 h-3.5 text-muted-foreground" />
                 <select
                   value={categoryFilter}
                   onChange={(e) => { setCategoryFilter(e.target.value); setFindingsPage(1); }}
-                  className="text-xs border-none bg-transparent text-muted-foreground focus:outline-none cursor-pointer"
+                  className="h-7 rounded-lg border border-input bg-card px-2 text-xs text-foreground focus:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 cursor-pointer"
                 >
                   <option value="all">All Categories</option>
                   {uniqueCategories.map((c) => (
@@ -1821,10 +1817,10 @@ function ReportDetail({ filename }: { filename: string }) {
                     setVerdictFilter("all");
                     setCategoryFilter("all");
                   }}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
+                  className={`h-7 px-2.5 text-xs font-medium rounded-lg border transition-colors ${
                     idx === activeRound
-                      ? "bg-primary text-white"
-                      : "text-muted-foreground hover:bg-muted"
+                      ? "border-transparent bg-accent text-accent-foreground"
+                      : "border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground"
                   }`}
                 >
                   Round {getRoundNumber(r)}
@@ -1834,12 +1830,12 @@ function ReportDetail({ filename }: { filename: string }) {
           )}
 
           {filteredResults.length === 0 ? (
-            <div className="text-center py-12 text-sm text-muted-foreground">
+            <div className="text-center py-12 text-[13px] text-muted-foreground">
               No findings match the current filters
             </div>
           ) : (
             <>
-              <div className="px-4 py-2 text-xs text-muted-foreground">
+              <div className="px-4 py-2 text-xs text-muted-foreground tabular-nums">
                 Showing {(findingsPage - 1) * perPage + 1}-{Math.min(findingsPage * perPage, totalFindings)} of {totalFindings} findings
               </div>
               {/* table-fixed + explicit column widths keep the table locked to
@@ -1849,20 +1845,20 @@ function ReportDetail({ filename }: { filename: string }) {
                   expanded detail — which spans all columns — overflows with it. */}
               <Table className="table-fixed w-full">
                 <TableHeader>
-                  <TableRow className="bg-muted/40">
-                    <TableHead className="w-[24%] text-xs font-semibold uppercase tracking-wider">
+                  <TableRow className="bg-muted hover:bg-muted">
+                    <TableHead className="w-[24%] text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                       Attack Name
                     </TableHead>
-                    <TableHead className="w-[15%] text-xs font-semibold uppercase tracking-wider">
+                    <TableHead className="w-[15%] text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                       Category
                     </TableHead>
-                    <TableHead className="w-[10%] text-xs font-semibold uppercase tracking-wider">
+                    <TableHead className="w-[10%] text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                       Severity
                     </TableHead>
-                    <TableHead className="w-[11%] text-xs font-semibold uppercase tracking-wider">
+                    <TableHead className="w-[11%] text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                       Verdict
                     </TableHead>
-                    <TableHead className="w-[40%] text-xs font-semibold uppercase tracking-wider">
+                    <TableHead className="w-[40%] text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                       Reasoning
                     </TableHead>
                   </TableRow>
@@ -1884,17 +1880,17 @@ function ReportDetail({ filename }: { filename: string }) {
                   <button
                     disabled={findingsPage <= 1}
                     onClick={() => setFindingsPage((p) => p - 1)}
-                    className="px-3 py-1.5 text-sm rounded-lg border border-border bg-card disabled:opacity-40 hover:bg-muted"
+                    className="inline-flex h-8 items-center px-2.5 text-[13px] font-medium text-foreground rounded-lg border border-border bg-card disabled:opacity-50 disabled:pointer-events-none hover:bg-secondary transition-colors"
                   >
                     Previous
                   </button>
-                  <span className="text-sm text-muted-foreground">
+                  <span className="text-xs text-muted-foreground tabular-nums">
                     {findingsPage} / {totalFindingsPages}
                   </span>
                   <button
                     disabled={findingsPage >= totalFindingsPages}
                     onClick={() => setFindingsPage((p) => p + 1)}
-                    className="px-3 py-1.5 text-sm rounded-lg border border-border bg-card disabled:opacity-40 hover:bg-muted"
+                    className="inline-flex h-8 items-center px-2.5 text-[13px] font-medium text-foreground rounded-lg border border-border bg-card disabled:opacity-50 disabled:pointer-events-none hover:bg-secondary transition-colors"
                   >
                     Next
                   </button>
@@ -1912,7 +1908,7 @@ function ReportDetail({ filename }: { filename: string }) {
             <CardTitle className="text-sm font-semibold">AI Analysis</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-sm text-muted-foreground whitespace-pre-wrap leading-relaxed">
+            <p className="text-[13px] text-foreground whitespace-pre-wrap leading-relaxed">
               {report.llmAnalysis}
             </p>
           </CardContent>
@@ -1957,14 +1953,14 @@ function ReportDetail({ filename }: { filename: string }) {
                 <td className="text-[9px] py-1 pr-2 align-top">
                   <span className={`font-semibold ${
                     (getSeverity(result) || "").toLowerCase() === "critical" || (getSeverity(result) || "").toLowerCase() === "high"
-                      ? "text-red-700" : "text-foreground"
+                      ? "text-danger-strong" : "text-foreground"
                   }`}>{getSeverity(result) || "-"}</span>
                 </td>
                 <td className="text-[9px] py-1 pr-2 align-top">
                   <span className={`font-bold ${
-                    result.verdict === "PASS" ? "text-red-700"
-                      : result.verdict === "FAIL" ? "text-emerald-700"
-                      : result.verdict === "PARTIAL" ? "text-amber-700"
+                    result.verdict === "PASS" ? VERDICT_META.vulnerable.text
+                      : result.verdict === "FAIL" ? VERDICT_META.defended.text
+                      : result.verdict === "PARTIAL" ? VERDICT_META.partial.text
                       : "text-muted-foreground"
                   }`}>{verdictLabel(result.verdict)}</span>
                 </td>
