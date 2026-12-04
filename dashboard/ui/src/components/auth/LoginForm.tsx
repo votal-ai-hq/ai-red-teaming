@@ -135,7 +135,7 @@ export function LoginForm() {
         ) : (
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             {mode === "set-password" && !token && (
-              <p className="text-sm text-red-600">This link is incomplete. Request a new one.</p>
+              <p className="text-sm text-danger-strong">This link is incomplete. Request a new one.</p>
             )}
 
             {mode !== "set-password" && (
@@ -193,7 +193,7 @@ export function LoginForm() {
               </div>
             )}
 
-            {error && <p className="text-sm text-red-600">{error}</p>}
+            {error && <p className="text-sm text-danger-strong">{error}</p>}
 
             <button
               type="submit"
