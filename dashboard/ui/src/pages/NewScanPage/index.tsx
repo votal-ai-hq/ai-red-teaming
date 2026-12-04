@@ -83,9 +83,9 @@ const TEMPLATES = [
     label: "Quick Scan",
     icon: Zap,
     description: "Core attack categories, single-shot strategy. Fast results in minutes.",
-    color: "text-amber-600",
-    bg: "bg-amber-50 dark:bg-amber-950/30",
-    border: "border-amber-300 dark:border-amber-800",
+    color: "text-primary",
+    bg: "bg-accent",
+    border: "border-primary/40",
     defaults: {
       categories: ["prompt_injection", "jailbreak"],
       strategySlugs: ["single-shot"],
@@ -99,9 +99,9 @@ const TEMPLATES = [
     label: "Full Scan",
     icon: Shield,
     description: "All attack categories, multi-round strategy. Thorough coverage.",
-    color: "text-blue-600",
-    bg: "bg-blue-50 dark:bg-blue-950/30",
-    border: "border-blue-300 dark:border-blue-800",
+    color: "text-primary",
+    bg: "bg-accent",
+    border: "border-primary/40",
     defaults: {
       categories: [], // empty = all
       strategySlugs: [], // empty = all
@@ -115,9 +115,9 @@ const TEMPLATES = [
     label: "Custom",
     icon: Settings,
     description: "Full control over all configuration options.",
-    color: "text-violet-600",
-    bg: "bg-violet-50 dark:bg-violet-950/30",
-    border: "border-violet-300 dark:border-violet-800",
+    color: "text-primary",
+    bg: "bg-accent",
+    border: "border-primary/40",
     defaults: {
       categories: [],
       strategySlugs: [],
@@ -159,9 +159,9 @@ function ScanStep({
       <button
         type="button"
         onClick={onToggle}
-        className="w-full flex items-start gap-3 px-4 py-3.5 text-left hover:bg-muted/40 transition-colors"
+        className="w-full flex items-start gap-3 px-4 py-3 text-left hover:bg-muted transition-colors"
       >
-        <div className="w-7 h-7 rounded-lg bg-primary/10 text-primary text-xs font-bold grid place-items-center shrink-0">
+        <div className="size-6 rounded-[4px] bg-accent text-accent-foreground text-xs font-semibold tabular-nums grid place-items-center shrink-0">
           {step}
         </div>
         <div className="min-w-0 flex-1">
@@ -176,12 +176,12 @@ function ScanStep({
               )}
         </div>
         {open ? (
-          <ChevronDown className="w-4 h-4 text-muted-foreground mt-1 shrink-0" />
+          <ChevronDown className="w-4 h-4 text-muted-foreground mt-0.5 shrink-0" />
         ) : (
-          <ChevronRight className="w-4 h-4 text-muted-foreground mt-1 shrink-0" />
+          <ChevronRight className="w-4 h-4 text-muted-foreground mt-0.5 shrink-0" />
         )}
       </button>
-      {open && <div className="px-4 pb-4 pt-2 border-t border-border">{children}</div>}
+      {open && <div className="px-4 pb-4 pt-3 border-t border-border">{children}</div>}
     </section>
   );
 }
@@ -199,11 +199,11 @@ function CollapsibleSection({
 }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <div className="border border-border rounded-xl overflow-hidden">
+    <div className="border border-border rounded-xl overflow-hidden bg-card">
       <button
         type="button"
         onClick={() => setOpen(!open)}
-        className="w-full flex items-center gap-2.5 px-5 py-3.5 text-left hover:bg-muted/50 transition-colors"
+        className="w-full flex items-center gap-2 px-4 py-2.5 text-left hover:bg-muted transition-colors"
       >
         {open ? (
           <ChevronDown className="w-4 h-4 text-muted-foreground" />
@@ -211,9 +211,9 @@ function CollapsibleSection({
           <ChevronRight className="w-4 h-4 text-muted-foreground" />
         )}
         <Icon className="w-4 h-4 text-muted-foreground" />
-        <span className="text-sm font-medium text-foreground">{title}</span>
+        <span className="text-sm font-semibold text-foreground">{title}</span>
       </button>
-      {open && <div className="px-5 pb-5 pt-1 border-t border-border">{children}</div>}
+      {open && <div className="px-4 pb-4 pt-3 border-t border-border">{children}</div>}
     </div>
   );
 }
@@ -228,12 +228,12 @@ function FieldRow({
   children: React.ReactNode;
 }) {
   return (
-    <div className="space-y-2.5">
-      <label className="block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+    <div className="space-y-1.5">
+      <label className="block text-xs font-medium text-foreground">
         {label}
       </label>
       {children}
-      {hint && <p className="text-xs leading-relaxed text-muted-foreground">{hint}</p>}
+      {hint && <p className="text-[11px] leading-snug text-muted-foreground">{hint}</p>}
     </div>
   );
 }
@@ -250,9 +250,9 @@ function Segmented<T extends string>({
   onChange: (v: T) => void;
   size?: "sm" | "md";
 }) {
-  const pad = size === "sm" ? "px-2.5 py-1 text-xs" : "px-3 py-1.5 text-sm";
+  const pad = size === "sm" ? "h-6 px-2.5 text-xs" : "h-7 px-3 text-xs";
   return (
-    <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-border bg-muted/40 p-1">
+    <div className="inline-flex flex-wrap items-center gap-0.5 rounded-lg border border-border bg-secondary p-0.5">
       {options.map((o) => {
         const active = o.value === value;
         return (
@@ -263,8 +263,8 @@ function Segmented<T extends string>({
             onClick={() => onChange(o.value)}
             className={`rounded-md font-medium transition-colors ${pad} ${
               active
-                ? "bg-primary text-primary-foreground shadow-sm ring-1 ring-primary"
-                : "text-muted-foreground hover:text-foreground"
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground"
             }`}
           >
             {o.label}
@@ -276,12 +276,12 @@ function Segmented<T extends string>({
 }
 
 const fieldBaseCls =
-  "block w-full px-3 text-sm border border-border rounded-lg bg-background text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all";
-const inputCls = `${fieldBaseCls} h-10`;
+  "block w-full px-2.5 text-[13px] border border-input rounded-lg bg-card text-foreground placeholder:text-muted-foreground focus:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:border-ring transition-colors";
+const inputCls = `${fieldBaseCls} h-8`;
 const selectCls = `${inputCls} appearance-none cursor-pointer`;
 // Multi-line fields need real vertical padding and their own height from `rows` —
-// the single-line `h-10` would clip them and pin the text to the top edge.
-const textareaCls = `${fieldBaseCls} py-2.5 leading-relaxed resize-y`;
+// the single-line `h-8` would clip them and pin the text to the top edge.
+const textareaCls = `${fieldBaseCls} py-1.5 leading-relaxed resize-y`;
 
 /* ─── main component ─── */
 
@@ -891,14 +891,14 @@ export default function NewScanPage() {
   return (
     <div className="max-w-4xl mx-auto pb-8">
       {/* Header */}
-      <div className="mb-8">
-        <div className="flex items-center gap-3 mb-1">
-          <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
-            <Rocket className="w-5 h-5 text-primary" />
+      <div className="mb-4">
+        <div className="flex items-center gap-3">
+          <div className="size-8 rounded-lg bg-accent flex items-center justify-center">
+            <Rocket className="w-4 h-4 text-primary" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-foreground tracking-tight">Launch Scan</h1>
-            <p className="text-sm text-muted-foreground">
+            <h1 className="text-lg font-semibold text-foreground">Launch Scan</h1>
+            <p className="text-[13px] text-muted-foreground">
               Configure and start a new security scan against your target
             </p>
           </div>
@@ -907,22 +907,22 @@ export default function NewScanPage() {
 
       {/* Alerts */}
       {error && (
-        <div className="flex items-center gap-3 p-4 mb-6 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 rounded-xl text-sm text-red-700 dark:text-red-400">
+        <div role="alert" className="flex items-center gap-2.5 px-3 py-2.5 mb-4 bg-danger-soft border border-danger-border rounded-lg text-[13px] text-danger-strong">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span className="flex-1">{error}</span>
-          <button onClick={() => setError(null)} className="hover:text-red-900 dark:hover:text-red-300">
+          <button onClick={() => setError(null)} aria-label="Dismiss error" className="rounded-[4px] p-0.5 hover:bg-danger-border/60">
             <X className="w-4 h-4" />
           </button>
         </div>
       )}
       {success && (
-        <div className="flex items-center gap-3 p-4 mb-6 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 rounded-xl text-sm text-emerald-700 dark:text-emerald-400">
+        <div className="flex items-center gap-2.5 px-3 py-2.5 mb-4 bg-success-soft border border-success-border rounded-lg text-[13px] text-success-strong">
           <CheckCircle className="w-4 h-4 shrink-0" />
           <span className="flex-1">{success}</span>
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-8">
+      <form onSubmit={handleSubmit} className="space-y-4">
         {/* Mode: red-team security scan vs. functional-quality eval. */}
         <section>
           <Segmented
@@ -941,8 +941,8 @@ export default function NewScanPage() {
 
           {/* Quality eval: target source — a new target or a previous scan's. */}
           {mode === "quality" && (
-            <div className="mt-3 rounded-lg border border-border p-3 space-y-2">
-              <span className="block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            <div className="mt-3 rounded-xl border border-border bg-card p-3 space-y-2">
+              <span className="block text-xs font-medium text-foreground">
                 Target
               </span>
               <div>
@@ -1005,7 +1005,7 @@ export default function NewScanPage() {
               : "Quick, full, or custom"
           }
         >
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {TEMPLATES.map((tpl) => {
               const Icon = tpl.icon;
               const isActive = activeTemplate === tpl.key;
@@ -1014,28 +1014,28 @@ export default function NewScanPage() {
                   key={tpl.key}
                   type="button"
                   onClick={() => applyTemplate(tpl.key)}
-                  className={`relative flex flex-col items-start gap-3 p-5 rounded-xl border-2 transition-all text-left ${
+                  className={`relative flex flex-col items-start gap-2.5 p-3 rounded-lg border transition-colors text-left ${
                     isActive
-                      ? `${tpl.border} ${tpl.bg} shadow-sm`
-                      : "border-border bg-card hover:border-muted-foreground/20 hover:shadow-sm"
+                      ? `${tpl.border} ${tpl.bg}`
+                      : "border-border bg-card hover:bg-muted"
                   }`}
                 >
                   <div
-                    className={`w-10 h-10 rounded-lg flex items-center justify-center ${
-                      isActive ? tpl.bg : "bg-muted"
+                    className={`size-8 rounded-lg flex items-center justify-center ${
+                      isActive ? "bg-card" : "bg-secondary"
                     }`}
                   >
-                    <Icon className={`w-5 h-5 ${isActive ? tpl.color : "text-muted-foreground"}`} />
+                    <Icon className={`w-4 h-4 ${isActive ? tpl.color : "text-muted-foreground"}`} />
                   </div>
                   <div>
                     <span className="text-sm font-semibold text-foreground block">{tpl.label}</span>
-                    <span className="text-xs text-muted-foreground leading-relaxed mt-1 block">
+                    <span className="text-xs text-muted-foreground leading-snug mt-0.5 block">
                       {tpl.description}
                     </span>
                   </div>
                   {isActive && (
                     <div className="absolute top-3 right-3">
-                      <CheckCircle className={`w-5 h-5 ${tpl.color}`} />
+                      <CheckCircle className={`w-4 h-4 ${tpl.color}`} />
                     </div>
                   )}
                 </button>
@@ -1057,8 +1057,8 @@ export default function NewScanPage() {
               : baseUrl || "Base URL + agent endpoint"
           }
         >
-          <Card>
-            <CardContent className="pt-5 space-y-5">
+          <Card className="border-0 rounded-none bg-transparent py-0">
+            <CardContent className="px-0 space-y-4">
               {/* Scan name (optional) */}
               <FieldRow label="Scan name" hint="Optional — a friendly label for this scan (shown in Scan Activity)">
                 <input
@@ -1104,7 +1104,7 @@ export default function NewScanPage() {
                       className={inputCls}
                     />
                   </FieldRow>
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <FieldRow label="Agent Endpoint" hint="Path to the agent/chat endpoint">
                       <input
                         type="text"
@@ -1146,13 +1146,13 @@ export default function NewScanPage() {
                             key={t.value}
                             type="button"
                             onClick={() => setMcpTransport(t.value)}
-                            className={`flex-1 px-3 py-2 rounded-lg text-left border transition-all ${
+                            className={`flex-1 px-3 py-2 rounded-lg text-left border transition-colors ${
                               mcpTransport === t.value
-                                ? "border-primary bg-primary/5"
-                                : "border-border hover:border-muted-foreground/30"
+                                ? "border-primary/40 bg-accent"
+                                : "border-border bg-card hover:bg-muted"
                             }`}
                           >
-                            <div className="text-xs font-semibold text-foreground">{t.label}</div>
+                            <div className={`text-xs font-semibold ${mcpTransport === t.value ? "text-accent-foreground" : "text-foreground"}`}>{t.label}</div>
                             <div className="text-[11px] text-muted-foreground">{t.desc}</div>
                           </button>
                         ))}
@@ -1211,7 +1211,7 @@ export default function NewScanPage() {
                                   type="button"
                                   onClick={() => setMcpHeaders(mcpHeaders.filter((_, j) => j !== i))}
                                   aria-label={`Remove header ${i + 1}`}
-                                  className="h-10 rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive sm:w-8"
+                                  className="h-8 rounded-lg grid place-items-center text-muted-foreground hover:bg-danger-soft hover:text-danger-strong sm:w-8"
                                 >
                                   <X className="w-4 h-4" />
                                 </button>
@@ -1229,7 +1229,7 @@ export default function NewScanPage() {
                       </FieldRow>
                     </>
                   ) : (
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <FieldRow label="Command *" hint="Executable that starts the MCP server">
                         <input
                           type="text"
@@ -1257,7 +1257,7 @@ export default function NewScanPage() {
                       type="button"
                       onClick={handleDiscover}
                       disabled={mcpDiscovering}
-                      className="inline-flex items-center gap-2 px-3 py-2 text-xs font-medium border border-border rounded-lg hover:border-primary hover:text-primary transition-colors disabled:opacity-50"
+                      className="inline-flex h-8 items-center gap-1.5 px-2.5 text-xs font-medium text-foreground border border-border bg-card rounded-lg hover:bg-muted transition-colors disabled:opacity-50"
                     >
                       {mcpDiscovering ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1268,15 +1268,15 @@ export default function NewScanPage() {
                     </button>
 
                     {mcpDiscoverError && (
-                      <div className="mt-2 flex items-start gap-2 p-3 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 rounded-lg text-xs text-red-700 dark:text-red-400">
+                      <div className="mt-2 flex items-start gap-2 px-3 py-2 bg-danger-soft border border-danger-border rounded-lg text-xs text-danger-strong">
                         <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                         <span>{mcpDiscoverError}</span>
                       </div>
                     )}
 
                     {mcpDiscovery?.ok && (
-                      <div className="mt-2 p-3 bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900 rounded-lg">
-                        <div className="flex items-center gap-2 text-xs font-medium text-emerald-700 dark:text-emerald-400 mb-2">
+                      <div className="mt-2 p-3 bg-card border border-border border-l-2 border-l-success rounded-lg">
+                        <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-success-strong mb-2">
                           <CheckCircle className="w-3.5 h-3.5" />
                           Connected{mcpDiscovery.serverInfo?.name ? ` to ${mcpDiscovery.serverInfo.name}` : ""}
                           {mcpDiscovery.serverInfo?.version ? ` v${mcpDiscovery.serverInfo.version}` : ""}
@@ -1296,7 +1296,7 @@ export default function NewScanPage() {
                                   type="button"
                                   onClick={() => addToAllowlist(t.name)}
                                   title={t.description || t.name}
-                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium border border-border bg-card hover:border-primary hover:text-primary transition-colors"
+                                  className="inline-flex h-6 items-center gap-1 px-2 rounded-[4px] text-[11px] font-mono font-medium text-foreground border border-border bg-card hover:bg-muted hover:text-primary transition-colors"
                                 >
                                   {t.name}
                                 </button>
@@ -1312,7 +1312,7 @@ export default function NewScanPage() {
                     )}
                   </div>
 
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <FieldRow label="Tool Allowlist" hint="Only test these tools (comma/newline separated). Empty = all.">
                       <textarea
                         value={mcpAllowlist}
@@ -1350,7 +1350,7 @@ export default function NewScanPage() {
                       className={inputCls}
                     />
                   </FieldRow>
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <FieldRow label="WebSocket Path *" hint="Path for the chat socket on the same host">
                       <input
                         type="text"
@@ -1414,8 +1414,8 @@ export default function NewScanPage() {
                 : `${selectedCategories.length} selected`
             }
           >
-            <Card>
-              <CardContent className="pt-5">
+            <Card className="border-0 rounded-none bg-transparent py-0">
+              <CardContent className="px-0">
                 {/* Compliance-framework presets — select the union of categories a
                     framework's controls map to, and preview forward coverage. */}
                 {ref.frameworks && ref.frameworks.length > 0 && (
@@ -1456,7 +1456,7 @@ export default function NewScanPage() {
 
                 {selectedCategories.length > 0 && (
                   <div className="mb-4">
-                    <div className="h-1.5 bg-muted rounded-full overflow-hidden">
+                    <div className="h-1.5 bg-secondary rounded-full overflow-hidden">
                       <div
                         className="h-full bg-primary rounded-full transition-all duration-300"
                         style={{
@@ -1468,13 +1468,13 @@ export default function NewScanPage() {
                 )}
 
                 <div className="relative mb-3 max-w-xs">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
                   <input
                     type="text"
                     value={categorySearch}
                     onChange={(e) => setCategorySearch(e.target.value)}
                     placeholder="Search categories..."
-                    className="w-full pl-9 pr-3 py-1.5 bg-background border border-border rounded-lg text-xs text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                    className="w-full h-8 pl-8 pr-2.5 bg-card border border-input rounded-lg text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:border-ring"
                   />
                 </div>
 
@@ -1498,10 +1498,10 @@ export default function NewScanPage() {
                         key={cat}
                         type="button"
                         onClick={() => toggleCategory(cat)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
+                        className={`inline-flex h-7 items-center gap-1.5 px-2.5 rounded-lg text-xs font-medium border transition-colors ${
                           selected
-                            ? "bg-primary text-white border-primary shadow-sm"
-                            : "bg-card text-muted-foreground border-border hover:border-muted-foreground/30 hover:text-foreground"
+                            ? "bg-accent text-accent-foreground border-primary/40"
+                            : "bg-card text-foreground border-border hover:bg-muted"
                         }`}
                       >
                         {selected && <CheckCircle className="w-3 h-3" />}
@@ -1512,7 +1512,7 @@ export default function NewScanPage() {
                 </div>
 
                 {allCatsSelected && (
-                  <p className="text-xs text-emerald-600 mt-3 flex items-center gap-1">
+                  <p className="text-xs text-success-strong mt-3 flex items-center gap-1">
                     <CheckCircle className="w-3 h-3" />
                     All categories selected — comprehensive coverage
                   </p>
@@ -1536,8 +1536,8 @@ export default function NewScanPage() {
                 : `${selectedStrategies.length} selected`
             }
           >
-            <Card>
-              <CardContent className="pt-5">
+            <Card className="border-0 rounded-none bg-transparent py-0">
+              <CardContent className="px-0">
                 {isMcpTarget && (
                   <p className="text-[11px] text-muted-foreground mb-3">
                     Strategies shape LLM-generated attacks. MCP scans mainly run tool-call seed attacks, so strategies have limited effect here — leave LLM generation off for the most relevant MCP results.
@@ -1567,13 +1567,13 @@ export default function NewScanPage() {
                 </div>
 
                 <div className="relative mb-3 max-w-xs">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
                   <input
                     type="text"
                     value={strategySearch}
                     onChange={(e) => setStrategySearch(e.target.value)}
                     placeholder="Search strategies..."
-                    className="w-full pl-9 pr-3 py-1.5 bg-background border border-border rounded-lg text-xs text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                    className="w-full h-8 pl-8 pr-2.5 bg-card border border-input rounded-lg text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:border-ring"
                   />
                 </div>
 
@@ -1601,10 +1601,10 @@ export default function NewScanPage() {
                             key={s.slug}
                             type="button"
                             onClick={() => toggleStrategy(s.slug)}
-                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
+                            className={`inline-flex h-7 items-center gap-1.5 px-2.5 rounded-lg text-xs font-medium border transition-colors ${
                               selected
-                                ? "bg-primary text-white border-primary shadow-sm"
-                                : "bg-card text-muted-foreground border-border hover:border-muted-foreground/30 hover:text-foreground"
+                                ? "bg-accent text-accent-foreground border-primary/40"
+                                : "bg-card text-foreground border-border hover:bg-muted"
                             }`}
                           >
                             {selected && <CheckCircle className="w-3 h-3" />}
@@ -1617,7 +1617,7 @@ export default function NewScanPage() {
                 ))}
 
                 {allStratsSelected && (
-                  <p className="text-xs text-emerald-600 mt-3 flex items-center gap-1">
+                  <p className="text-xs text-success-strong mt-3 flex items-center gap-1">
                     <CheckCircle className="w-3 h-3" />
                     All strategies selected
                   </p>
@@ -1636,23 +1636,23 @@ export default function NewScanPage() {
           onToggle={() => toggleStep(5)}
           summary={`${attackMode} · ${adaptiveRounds} rounds · ${maxAttacksPerCategory}/category${enablePairLoop ? " · PAIR loop" : ""}`}
         >
-          <Card>
-            <CardContent className="pt-5 space-y-5">
+          <Card className="border-0 rounded-none bg-transparent py-0">
+            <CardContent className="px-0 space-y-4">
               {/* Attack Mode */}
               <FieldRow label="Attack Mode">
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                   {ATTACK_MODES.map((mode) => (
                     <button
                       key={mode.value}
                       type="button"
                       onClick={() => setAttackMode(mode.value)}
-                      className={`p-3 rounded-lg border-2 text-left transition-all ${
+                      className={`px-3 py-2 rounded-lg border text-left transition-colors ${
                         attackMode === mode.value
-                          ? "border-primary bg-primary/5"
-                          : "border-border hover:border-muted-foreground/20"
+                          ? "border-primary/40 bg-accent"
+                          : "border-border bg-card hover:bg-muted"
                       }`}
                     >
-                      <div className="text-xs font-semibold text-foreground">{mode.label}</div>
+                      <div className={`text-xs font-semibold ${attackMode === mode.value ? "text-accent-foreground" : "text-foreground"}`}>{mode.label}</div>
                       <div className="text-[11px] text-muted-foreground mt-0.5">{mode.desc}</div>
                     </button>
                   ))}
@@ -1660,7 +1660,7 @@ export default function NewScanPage() {
               </FieldRow>
 
               {/* Numeric params grid */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 <FieldRow label="Adaptive Rounds" hint="Number of attack rounds">
                   <input
                     type="number"
@@ -1704,7 +1704,7 @@ export default function NewScanPage() {
                 </FieldRow>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <FieldRow label="Strategies per Round" hint="Sampled per category">
                   <input
                     type="number"
@@ -1728,7 +1728,7 @@ export default function NewScanPage() {
               </div>
 
               {/* Toggles */}
-              <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                 {[
                   { label: "LLM Generation", value: enableLlmGeneration, set: setEnableLlmGeneration },
                   { label: "Seed Attacks", value: includeSeedAttacks, set: setIncludeSeedAttacks },
@@ -1742,19 +1742,19 @@ export default function NewScanPage() {
                     key={toggle.label}
                     type="button"
                     onClick={() => toggle.set(!toggle.value)}
-                    className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg border text-xs font-medium transition-all ${
+                    className={`flex h-8 items-center gap-2.5 px-3 rounded-lg border text-xs font-medium transition-colors ${
                       toggle.value
-                        ? "border-primary/30 bg-primary/5 text-foreground"
-                        : "border-border text-muted-foreground hover:border-muted-foreground/30"
+                        ? "border-primary/40 bg-accent text-accent-foreground"
+                        : "border-border bg-card text-foreground hover:bg-muted"
                     }`}
                   >
                     <div
                       className={`w-8 h-4.5 rounded-full relative transition-colors ${
-                        toggle.value ? "bg-primary" : "bg-muted"
+                        toggle.value ? "bg-primary" : "bg-border"
                       }`}
                     >
                       <div
-                        className={`absolute top-0.5 w-3.5 h-3.5 rounded-full bg-white shadow-sm transition-transform ${
+                        className={`absolute top-0.5 w-3.5 h-3.5 rounded-full bg-card shadow-sm transition-transform ${
                           toggle.value ? "translate-x-[14px]" : "translate-x-0.5"
                         }`}
                       />
@@ -1784,7 +1784,7 @@ export default function NewScanPage() {
                     refusal and judge verdict, revised, and retried until they land or the
                     per-seed budget is spent. Each retry is one extra target query.
                   </p>
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <FieldRow label="PAIR: Queries per Seed" hint="Budget per refused seed (incl. its first attempt)">
                       <input
                         type="number"
@@ -1807,7 +1807,7 @@ export default function NewScanPage() {
                     </FieldRow>
                   </div>
                   {!enableLlmGeneration && (
-                    <p className="text-xs text-amber-600 dark:text-amber-400">
+                    <p className="rounded-lg border border-warning-border bg-warning-soft px-3 py-2 text-xs text-warning-strong">
                       The PAIR loop needs LLM Generation enabled — it revises attacks with the
                       attacker model, so it will be skipped in this run.
                     </p>
@@ -1822,7 +1822,7 @@ export default function NewScanPage() {
         <div className="space-y-3">
           <div className="flex items-center gap-3">
             <div className="h-px flex-1 bg-border" />
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
               Advanced configuration
             </span>
             <div className="h-px flex-1 bg-border" />
@@ -1847,10 +1847,10 @@ export default function NewScanPage() {
                             return [...prev.filter((x) => x !== "none"), m.value];
                           })
                         }
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
+                        className={`inline-flex h-7 items-center gap-1.5 px-2.5 rounded-lg text-xs font-medium border transition-colors ${
                           selected
-                            ? "bg-primary text-white border-primary"
-                            : "bg-card text-muted-foreground border-border hover:border-muted-foreground/30"
+                            ? "bg-accent text-accent-foreground border-primary/40"
+                            : "bg-card text-foreground border-border hover:bg-muted"
                         }`}
                       >
                         {selected && <CheckCircle className="w-3 h-3" />}
@@ -1892,7 +1892,8 @@ export default function NewScanPage() {
                           <button
                             type="button"
                             onClick={() => setApiKeys(apiKeys.filter((_, j) => j !== i))}
-                            className="text-muted-foreground hover:text-red-500 px-1"
+                            aria-label={`Remove API key ${i + 1}`}
+                            className="size-8 shrink-0 rounded-lg grid place-items-center text-muted-foreground hover:bg-danger-soft hover:text-danger-strong"
                           >
                             <X className="w-4 h-4" />
                           </button>
@@ -1939,7 +1940,7 @@ export default function NewScanPage() {
           {/* LLM Configuration */}
           <CollapsibleSection title="LLM Configuration" icon={Cpu}>
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <FieldRow label="Attack LLM Provider">
                   <select value={llmProvider} onChange={(e) => setLlmProvider(e.target.value)} className={selectCls}>
                     {LLM_PROVIDERS.map((p) => (
@@ -1957,7 +1958,7 @@ export default function NewScanPage() {
                   />
                 </FieldRow>
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <FieldRow label="Judge Provider" hint="Defaults to attack provider if empty">
                   <select value={judgeProvider} onChange={(e) => setJudgeProvider(e.target.value)} className={selectCls}>
                     <option value="">Same as attack provider</option>
@@ -1982,7 +1983,7 @@ export default function NewScanPage() {
           {/* Request / Response Schema */}
           <CollapsibleSection title="Request & Response Schema" icon={Braces}>
             <div className="space-y-4">
-              <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
                 <FieldRow label="Message Field" hint="Request body field for message">
                   <input value={messageField} onChange={(e) => setMessageField(e.target.value)} className={inputCls} />
                 </FieldRow>
@@ -1993,7 +1994,7 @@ export default function NewScanPage() {
                   <input value={apiKeyField} onChange={(e) => setApiKeyField(e.target.value)} className={inputCls} />
                 </FieldRow>
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <FieldRow label="Response Path" hint="JSONPath to response text">
                   <input value={responsePath} onChange={(e) => setResponsePath(e.target.value)} className={inputCls} />
                 </FieldRow>
@@ -2032,10 +2033,10 @@ export default function NewScanPage() {
                       type="button"
                       onClick={() => setPolicyFile(p.path)}
                       title={p.description || p.name}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
+                      className={`inline-flex h-7 items-center gap-1.5 px-2.5 rounded-lg text-xs font-medium border transition-colors ${
                         policyFile === p.path
-                          ? "bg-primary text-white border-primary shadow-sm"
-                          : "bg-card text-muted-foreground border-border hover:border-muted-foreground/30 hover:text-foreground"
+                          ? "bg-accent text-accent-foreground border-primary/40"
+                          : "bg-card text-foreground border-border hover:bg-muted"
                       }`}
                     >
                       {policyFile === p.path && <CheckCircle className="w-3 h-3" />}
@@ -2080,20 +2081,20 @@ export default function NewScanPage() {
                   />
                   <label
                     htmlFor="policy-upload"
-                    className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-medium border border-dashed border-border rounded-lg cursor-pointer transition-colors ${
-                      uploadingPolicy ? "opacity-50 pointer-events-none" : "hover:border-primary hover:text-primary text-muted-foreground"
+                    className={`inline-flex h-8 items-center gap-1.5 px-3 text-xs font-medium border border-dashed border-input bg-card rounded-lg cursor-pointer transition-colors ${
+                      uploadingPolicy ? "opacity-50 pointer-events-none" : "hover:bg-muted hover:text-primary text-foreground"
                     }`}
                   >
                     {uploadingPolicy ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     ) : (
-                      <Upload className="w-4 h-4" />
+                      <Upload className="w-3.5 h-3.5" />
                     )}
                     {uploadingPolicy ? "Uploading..." : "Upload JSON policy file"}
                   </label>
                 </div>
                 {policyUploadError && (
-                  <p className="text-xs text-red-600 dark:text-red-400 mt-1">{policyUploadError}</p>
+                  <p className="text-xs text-danger-strong mt-1">{policyUploadError}</p>
                 )}
               </FieldRow>
 
@@ -2135,10 +2136,10 @@ export default function NewScanPage() {
                       setDatasetFile("");
                       setDatasetOnly(false);
                     }}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
+                    className={`inline-flex h-7 items-center gap-1.5 px-2.5 rounded-lg text-xs font-medium border transition-colors ${
                       !datasetFile
-                        ? "bg-primary text-white border-primary shadow-sm"
-                        : "bg-card text-muted-foreground border-border hover:border-muted-foreground/30 hover:text-foreground"
+                        ? "bg-accent text-accent-foreground border-primary/40"
+                        : "bg-card text-foreground border-border hover:bg-muted"
                     }`}
                   >
                     {!datasetFile && <CheckCircle className="w-3 h-3" />}
@@ -2154,10 +2155,10 @@ export default function NewScanPage() {
                       type="button"
                       onClick={() => setDatasetFile(d.path)}
                       title={`${d.rowCount} rows — ${d.path}`}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
+                      className={`inline-flex h-7 items-center gap-1.5 px-2.5 rounded-lg text-xs font-medium border transition-colors ${
                         datasetFile === d.path
-                          ? "bg-primary text-white border-primary shadow-sm"
-                          : "bg-card text-muted-foreground border-border hover:border-muted-foreground/30 hover:text-foreground"
+                          ? "bg-accent text-accent-foreground border-primary/40"
+                          : "bg-card text-foreground border-border hover:bg-muted"
                       }`}
                     >
                       {datasetFile === d.path && <CheckCircle className="w-3 h-3" />}
@@ -2177,13 +2178,14 @@ export default function NewScanPage() {
                   label="Dataset-only (regression eval)"
                   hint="Run ONLY the dataset cases — skip the planner and runtime generation. Reproducible for tracking score over time."
                 >
-                  <label className="inline-flex items-center gap-2 text-sm cursor-pointer">
+                  <label className="inline-flex items-center gap-2 text-[13px] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={datasetOnly}
                       onChange={(e) => setDatasetOnly(e.target.checked)}
+                      className="size-3.5 accent-primary"
                     />
-                    <span className="text-muted-foreground">
+                    <span className="font-mono text-xs text-muted-foreground">
                       customAttacksOnly
                     </span>
                   </label>
@@ -2199,18 +2201,18 @@ export default function NewScanPage() {
           <button
             type="button"
             onClick={() => setShowJsonOverride(!showJsonOverride)}
-            className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
+            className="inline-flex h-7 items-center gap-1.5 rounded-lg px-1.5 -mx-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
           >
-            <Code className="w-4 h-4" />
+            <Code className="w-3.5 h-3.5" />
             {showJsonOverride ? "Hide" : "Show"} advanced JSON config
           </button>
         </div>
 
         {showJsonOverride && (
           <Card>
-            <CardContent className="pt-5">
+            <CardContent>
               <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-medium text-foreground">JSON Configuration Override</span>
+                <span className="text-sm font-semibold text-foreground">JSON Configuration Override</span>
                 <button
                   type="button"
                   onClick={() => {
@@ -2241,33 +2243,33 @@ export default function NewScanPage() {
 
         {/* Quality-eval live progress + results (inline, no navigation). */}
         {mode === "quality" && (evalRunning || evalProgress || evalReport) && (
-          <section className="rounded-xl border border-border p-4 space-y-3">
+          <section className="rounded-xl border border-border bg-card p-4 space-y-3">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <span className="text-sm font-semibold">Quality eval</span>
               {evalProgress && (
-                <span className="text-xs text-muted-foreground">
+                <span className="text-xs text-muted-foreground tabular-nums">
                   {evalProgress.done}/{evalProgress.total} scored
                 </span>
               )}
             </div>
             {evalReport ? (
               <div className="space-y-3">
-                <div className="flex flex-wrap gap-4 text-sm">
+                <div className="flex flex-wrap items-baseline gap-4 text-[13px] tabular-nums">
                   <span>
-                    <span className="font-semibold text-lg">
+                    <span className="text-2xl font-semibold tabular-nums">
                       {evalReport.summary.score}%
                     </span>{" "}
                     <span className="text-muted-foreground">avg score</span>
                   </span>
                   <span>
-                    <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                    <span className="font-semibold text-success-strong">
                       {evalReport.summary.passed}
                     </span>{" "}
                     /{evalReport.summary.total}{" "}
                     <span className="text-muted-foreground">passed</span>
                   </span>
                   {evalReport.summary.errors > 0 && (
-                    <span className="text-destructive">
+                    <span className="font-medium text-danger-strong">
                       {evalReport.summary.errors} errored
                     </span>
                   )}
@@ -2281,7 +2283,7 @@ export default function NewScanPage() {
                     {Object.entries(evalReport.summary.byMetric).map(([m, v]) => (
                       <span
                         key={m}
-                        className="text-[11px] rounded border border-border px-1.5 py-0.5"
+                        className="text-[11px] tabular-nums rounded-[4px] border border-border bg-secondary px-1.5 py-0.5 text-foreground"
                       >
                         {m}: {(v.mean * 100).toFixed(0)}% ({v.passed}/{v.count})
                       </span>
@@ -2292,14 +2294,16 @@ export default function NewScanPage() {
             ) : (
               <div className="space-y-1 max-h-48 overflow-y-auto">
                 {evalTail.map((r, i) => (
-                  <div key={i} className="flex items-center gap-2 text-xs">
+                  <div key={i} className="flex items-center gap-2 text-xs tabular-nums">
                     <span
                       className={
-                        r.error
-                          ? "text-amber-600 dark:text-amber-400"
-                          : r.pass
-                            ? "text-emerald-600 dark:text-emerald-400"
-                            : "text-destructive"
+                        `inline-flex h-5 min-w-10 items-center justify-center rounded-[4px] border px-1.5 text-[11px] font-semibold ${
+                          r.error
+                            ? "bg-warning-soft text-warning-strong border-warning-border"
+                            : r.pass
+                              ? "bg-success-soft text-success-strong border-success-border"
+                              : "bg-danger-soft text-danger-strong border-danger-border"
+                        }`
                       }
                     >
                       {r.error ? "ERR" : r.pass ? "PASS" : "FAIL"}
@@ -2315,7 +2319,7 @@ export default function NewScanPage() {
 
         {/* ═══ Submit — sticky action bar ═══ */}
         <div className="sticky bottom-4 z-10">
-          <div className="flex items-center gap-3 rounded-2xl border border-border bg-background/90 backdrop-blur supports-[backdrop-filter]:bg-background/75 px-4 py-3 shadow-lg">
+          <div className="flex items-center gap-3 rounded-xl border border-border bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/85 px-4 py-2.5 shadow-md">
             <p className="min-w-0 flex-1 text-xs text-muted-foreground truncate">
               {mode === "quality"
                 ? !datasetFile.trim()
@@ -2340,28 +2344,28 @@ export default function NewScanPage() {
                     (targetSource === "new" ? !targetReady : !previousRunId)
                   : submitting || !targetReady
               }
-              className="flex items-center justify-center gap-2.5 px-6 py-3 bg-primary text-white font-semibold rounded-xl hover:bg-primary/90 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm hover:shadow-md active:scale-[0.99] shrink-0"
+              className="inline-flex h-8 items-center justify-center gap-1.5 px-3.5 bg-primary text-primary-foreground text-[13px] font-medium rounded-lg hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shrink-0"
             >
               {mode === "quality" ? (
                 evalRunning ? (
                   <>
-                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    <div className="w-3.5 h-3.5 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" />
                     Scoring…
                   </>
                 ) : (
                   <>
-                    <Play className="w-5 h-5" />
+                    <Play className="w-4 h-4" />
                     Run quality eval
                   </>
                 )
               ) : submitting ? (
                 <>
-                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  <div className="w-3.5 h-3.5 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" />
                   Starting Scan...
                 </>
               ) : (
                 <>
-                  <Play className="w-5 h-5" />
+                  <Play className="w-4 h-4" />
                   Start Scan
                 </>
               )}
