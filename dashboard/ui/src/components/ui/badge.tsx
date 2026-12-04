@@ -20,12 +20,12 @@ const badgeVariants = cva(
           "hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50",
         link: "text-primary underline-offset-4 hover:underline",
         // Status variants: soft background, strong text (see theme.css)
-        danger: "bg-danger-soft font-semibold text-danger-strong",
-        warning: "bg-warning-soft font-semibold text-warning-strong",
-        caution: "bg-caution-soft font-semibold text-caution-strong",
-        success: "bg-success-soft font-semibold text-success-strong",
-        info: "bg-info-soft font-semibold text-info-strong",
-        neutral: "bg-secondary font-semibold text-muted-foreground",
+        danger: "border-danger-border bg-danger-soft font-semibold text-danger-strong",
+        warning: "border-warning-border bg-warning-soft font-semibold text-warning-strong",
+        caution: "border-caution-border bg-caution-soft font-semibold text-caution-strong",
+        success: "border-success-border bg-success-soft font-semibold text-success-strong",
+        info: "border-info-border bg-info-soft font-semibold text-info-strong",
+        neutral: "border-border bg-secondary font-semibold text-muted-foreground",
       },
     },
     defaultVariants: {

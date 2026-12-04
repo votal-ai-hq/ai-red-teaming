@@ -12,12 +12,13 @@ export const ScoreRing: React.FC<ScoreRingProps> = ({ score, size = 120 }) => {
   const clampedScore = Math.max(0, Math.min(100, score));
   const offset = circumference - (clampedScore / 100) * circumference;
 
+  // Same values as --color-success / --color-warning / --color-danger in theme.css
   const color =
     clampedScore >= 70
-      ? '#22c55e'
+      ? '#059669'
       : clampedScore >= 40
-        ? '#f97316'
-        : '#ef4444';
+        ? '#ea580c'
+        : '#e11d48';
 
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
@@ -26,7 +27,7 @@ export const ScoreRing: React.FC<ScoreRingProps> = ({ score, size = 120 }) => {
         cy={size / 2}
         r={radius}
         fill="none"
-        stroke="#e5e7eb"
+        stroke="#e4e4e7"
         strokeWidth={strokeWidth}
       />
       <circle
@@ -47,8 +48,8 @@ export const ScoreRing: React.FC<ScoreRingProps> = ({ score, size = 120 }) => {
         y="50%"
         dominantBaseline="central"
         textAnchor="middle"
-        className="font-bold"
-        fill={color}
+        className="font-semibold"
+        fill="#18181b"
         fontSize={size * 0.28}
       >
         {clampedScore}

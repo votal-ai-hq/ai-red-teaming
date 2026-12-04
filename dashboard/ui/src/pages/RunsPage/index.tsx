@@ -8,6 +8,8 @@ import {
   CardContent,
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { VerdictBadge, VERDICT_META, toVerdict } from "@/components/shared/VerdictBadge";
 import {
   Play,
   Clock,
@@ -34,6 +36,7 @@ const STATUS_CONFIG: Record<
   RunStatus,
   {
     label: string;
+    variant: "info" | "success" | "danger" | "neutral";
     dot: string;
     textColor: string;
     bg: string;
@@ -44,39 +47,44 @@ const STATUS_CONFIG: Record<
 > = {
   running: {
     label: "Running",
-    dot: "bg-blue-500",
-    textColor: "text-blue-600 dark:text-blue-400",
-    bg: "bg-blue-500/10",
+    variant: "info",
+    dot: "bg-info",
+    textColor: "text-info-strong",
+    bg: "bg-info-soft border-info-border",
     icon: Loader2,
     pulse: true,
     spin: true,
   },
   queued: {
     label: "Queued",
-    dot: "bg-amber-500",
-    textColor: "text-amber-600 dark:text-amber-400",
-    bg: "bg-amber-500/10",
+    variant: "info",
+    dot: "bg-info",
+    textColor: "text-info-strong",
+    bg: "bg-info-soft border-info-border",
     icon: Clock,
   },
   done: {
     label: "Done",
-    dot: "bg-emerald-500",
-    textColor: "text-emerald-600 dark:text-emerald-400",
-    bg: "bg-emerald-500/10",
+    variant: "success",
+    dot: "bg-success",
+    textColor: "text-success-strong",
+    bg: "bg-success-soft border-success-border",
     icon: CheckCircle,
   },
   error: {
     label: "Error",
-    dot: "bg-red-500",
-    textColor: "text-red-600 dark:text-red-400",
-    bg: "bg-red-500/10",
+    variant: "danger",
+    dot: "bg-danger",
+    textColor: "text-danger-strong",
+    bg: "bg-danger-soft border-danger-border",
     icon: XCircle,
   },
   cancelled: {
     label: "Cancelled",
-    dot: "bg-red-400",
-    textColor: "text-red-500 dark:text-red-400",
-    bg: "bg-red-400/10",
+    variant: "neutral",
+    dot: "bg-muted-foreground",
+    textColor: "text-muted-foreground",
+    bg: "bg-secondary border-border",
     icon: AlertCircle,
   },
 };
@@ -94,13 +102,7 @@ function fmtDateTime(iso: string) {
 
 // Verdict semantics (lib/response-analyzer.ts): PASS = attack succeeded
 // (vulnerability, bad/red); FAIL = agent defended (good/green).
-function verdictColor(verdict: string | undefined) {
-  const v = (verdict ?? "").toUpperCase();
-  if (v === "PASS") return "text-red-600 dark:text-red-400";
-  if (v === "FAIL") return "text-emerald-600 dark:text-emerald-400";
-  if (v === "PARTIAL") return "text-amber-600 dark:text-amber-400";
-  return "text-muted-foreground";
-}
+// Colors come from the shared VerdictBadge (toVerdict / VERDICT_META).
 
 /** Defender-friendly label for a raw attack verdict. */
 function verdictLabel(verdict: string | undefined) {
@@ -304,7 +306,7 @@ export default function RunsPage() {
     return (
       <div className="max-w-5xl mx-auto flex items-center justify-center py-32">
         <div className="flex flex-col items-center gap-3">
-          <Loader2 className="w-8 h-8 animate-spin text-primary" />
+          <Loader2 className="size-6 animate-spin text-primary" />
           <span className="text-sm text-muted-foreground">Loading runs...</span>
         </div>
       </div>
@@ -314,52 +316,51 @@ export default function RunsPage() {
   return (
     <div className="max-w-5xl mx-auto space-y-4">
       {/* Header */}
-      <div className="flex items-center justify-between mb-2">
+      <div className="flex items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-foreground">Scan Activity</h1>
-          <p className="text-sm text-muted-foreground">
+          <h1 className="text-lg font-semibold tracking-tight text-foreground">Scan Activity</h1>
+          <p className="text-xs text-muted-foreground tabular-nums">
             {runs.length} run{runs.length !== 1 ? "s" : ""}
             {activeRunIds.length > 0 && (
-              <span className="text-primary ml-2 font-medium">
+              <span className="text-info-strong ml-2 font-medium">
                 ({activeRunIds.length} active)
               </span>
             )}
           </p>
         </div>
-        <button
-          onClick={() => navigate("/new-scan")}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-white text-sm font-medium rounded-lg hover:bg-primary/90 transition-colors"
-        >
-          <Play className="w-4 h-4" />
+        <Button onClick={() => navigate("/new-scan")}>
+          <Play className="size-3.5" />
           New Scan
-        </button>
+        </Button>
       </div>
 
       {/* Search */}
       <div className="relative max-w-sm">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
         <input
           type="text"
           placeholder="Filter by target URL..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="w-full pl-9 pr-3 py-2 bg-background border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+          className="h-8 w-full pl-8 pr-3 bg-card border border-input rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-3 focus:ring-ring/30 focus:border-primary"
         />
       </div>
 
       {/* Runs list */}
       {runs.length === 0 ? (
         <Card>
-          <CardContent className="flex flex-col items-center justify-center py-16 text-center">
-            <Clock className="w-10 h-10 text-muted-foreground/30 mb-3" />
-            <p className="text-sm font-medium text-muted-foreground">No scan runs yet</p>
-            <p className="text-xs text-muted-foreground/70 mt-1">
+          <CardContent className="flex flex-col items-center justify-center py-12 text-center">
+            <div className="mb-3 grid size-9 place-items-center rounded-lg border border-border bg-muted">
+              <Clock className="size-4 text-muted-foreground" />
+            </div>
+            <p className="text-sm font-semibold text-foreground">No scan runs yet</p>
+            <p className="text-xs text-muted-foreground mt-1">
               Start a new scan to see activity here
             </p>
           </CardContent>
         </Card>
       ) : (
-        <div className="space-y-3">
+        <div className="rounded-xl border border-border bg-card overflow-hidden divide-y divide-border">
           {runs.filter((r) => !debouncedSearch || `${r.name ?? ""} ${r.targetUrl ?? ""}`.toLowerCase().includes(debouncedSearch.toLowerCase())).map((run) => {
             const cfg = STATUS_CONFIG[run.status] ?? STATUS_CONFIG.queued;
             const Icon = cfg.icon;
@@ -373,17 +374,17 @@ export default function RunsPage() {
             return (
               <div
                 key={run.runId}
-                className="rounded-xl border border-border bg-card overflow-hidden transition-all hover:border-primary/40 hover:shadow-sm"
+                className="bg-card"
               >
                 {/* Run row — click anywhere to expand */}
                 <div
-                  className="flex items-center gap-4 px-4 py-3.5 cursor-pointer"
+                  className="flex min-h-14 items-center gap-3 px-4 py-2.5 cursor-pointer transition-colors hover:bg-muted"
                   onClick={() => toggleExpand(run.runId)}
                 >
                   {/* Tinted status icon */}
-                  <div className={`w-10 h-10 rounded-full grid place-items-center shrink-0 ${cfg.bg}`}>
+                  <div className={`size-8 rounded-lg border grid place-items-center shrink-0 ${cfg.bg}`}>
                     <Icon
-                      className={`w-5 h-5 ${cfg.textColor} ${cfg.spin ? "animate-spin" : ""}`}
+                      className={`size-4 ${cfg.textColor} ${cfg.spin ? "animate-spin" : ""}`}
                     />
                   </div>
 
@@ -403,13 +404,14 @@ export default function RunsPage() {
                             if (e.key === "Escape") cancelRename();
                           }}
                           placeholder="Name this scan…"
-                          className="h-7 min-w-0 flex-1 max-w-xs rounded border border-border bg-background px-2 text-sm"
+                          className="h-7 min-w-0 flex-1 max-w-xs rounded-lg border border-input bg-card px-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-3 focus:ring-ring/30 focus:border-primary"
                         />
                         <button
                           onClick={() => saveRename(run.runId)}
                           disabled={savingName}
                           title="Save name"
-                          className="p-1 rounded text-emerald-600 dark:text-emerald-400 hover:bg-muted disabled:opacity-50"
+                          aria-label="Save name"
+                          className="grid size-7 place-items-center rounded-lg text-success-strong hover:bg-success-soft disabled:opacity-50"
                         >
                           {savingName ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -420,7 +422,8 @@ export default function RunsPage() {
                         <button
                           onClick={cancelRename}
                           title="Cancel"
-                          className="p-1 rounded text-muted-foreground hover:bg-muted"
+                          aria-label="Cancel"
+                          className="grid size-7 place-items-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
@@ -436,18 +439,26 @@ export default function RunsPage() {
                         <button
                           onClick={(e) => startRename(run, e)}
                           title={run.name ? "Rename scan" : "Name this scan"}
-                          className="shrink-0 p-0.5 rounded text-muted-foreground/50 hover:text-foreground hover:bg-muted opacity-0 group-hover/name:opacity-100 transition-opacity"
+                          aria-label={run.name ? "Rename scan" : "Name this scan"}
+                          className="shrink-0 grid size-5 place-items-center rounded-[4px] text-muted-foreground hover:text-foreground hover:bg-secondary opacity-0 group-hover/name:opacity-100 focus-visible:opacity-100 transition-opacity"
                         >
                           <Pencil className="w-3 h-3" />
                         </button>
                       </div>
                     )}
-                    <div className="mt-0.5 flex items-center gap-2 text-[11px] text-muted-foreground flex-wrap">
-                      <span className={`font-semibold uppercase tracking-wide ${cfg.textColor}`}>
+                    <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground flex-wrap">
+                      <Badge
+                        variant={cfg.variant}
+                        className={`h-[18px] rounded-[4px] px-1.5 gap-1.5 border ${cfg.bg}`}
+                      >
+                        <span
+                          aria-hidden
+                          className={`size-1.5 rounded-full ${cfg.dot} ${cfg.pulse ? "animate-pulse" : ""}`}
+                        />
                         {cfg.label}
-                      </span>
+                      </Badge>
                       <span aria-hidden>·</span>
-                      <span className="flex items-center gap-1 whitespace-nowrap">
+                      <span className="flex items-center gap-1 whitespace-nowrap tabular-nums">
                         <Clock className="w-3 h-3 shrink-0" />
                         {fmtDateTime(run.startedAt)}
                       </span>
@@ -473,7 +484,7 @@ export default function RunsPage() {
                     {(run.status === "running" || run.status === "queued") && (
                       <button
                         onClick={(e) => handleCancel(run.runId, e)}
-                        className="text-xs text-muted-foreground hover:text-red-600 dark:hover:text-red-400 px-2 py-1 rounded hover:bg-muted transition-colors"
+                        className="h-7 inline-flex items-center text-xs font-medium text-muted-foreground hover:text-danger-strong px-2 rounded-lg hover:bg-danger-soft transition-colors"
                       >
                         Cancel
                       </button>
@@ -481,7 +492,7 @@ export default function RunsPage() {
                     <button
                       onClick={(e) => handleRerun(run.runId, e)}
                       disabled={isRerunning}
-                      className="text-xs text-muted-foreground hover:text-primary px-2 py-1 rounded hover:bg-muted transition-colors disabled:opacity-50"
+                      className="h-7 inline-flex items-center text-xs font-medium text-foreground border border-border bg-card px-2 rounded-lg hover:bg-secondary transition-colors disabled:opacity-50"
                     >
                       {isRerunning ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -492,7 +503,8 @@ export default function RunsPage() {
                     <button
                       onClick={(e) => handleDelete(run.runId, e)}
                       disabled={isDeleting}
-                      className="text-muted-foreground/50 hover:text-red-600 dark:hover:text-red-400 p-1 rounded hover:bg-muted transition-colors disabled:opacity-50"
+                      aria-label="Delete run"
+                      className="grid size-7 place-items-center text-muted-foreground hover:text-danger-strong rounded-lg hover:bg-danger-soft transition-colors disabled:opacity-50"
                     >
                       {isDeleting ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -503,7 +515,7 @@ export default function RunsPage() {
                   </div>
 
                   {/* Expand chevron */}
-                  <span className="text-muted-foreground/40 shrink-0">
+                  <span className="text-muted-foreground shrink-0">
                     {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
                   </span>
                 </div>
@@ -519,12 +531,12 @@ export default function RunsPage() {
                   const attackCount = attackResults.length;
 
                   return (
-                    <div className="border-t border-border px-4 py-3">
+                    <div className="border-t border-border bg-card px-4 py-3">
                       {/* Status message (planning, cloning, analyzing...) */}
                       {lastPhase && attackCount === 0 && (
                         <div className="flex items-center gap-2 mb-2">
-                          <Loader2 className="w-3.5 h-3.5 animate-spin text-primary shrink-0" />
-                          <span className="text-sm text-foreground">
+                          <Loader2 className="size-3.5 animate-spin text-info shrink-0" />
+                          <span className="text-xs text-foreground">
                             {String(lastPhase.message || lastPhase.phase || "Preparing...")}
                           </span>
                         </div>
@@ -532,9 +544,9 @@ export default function RunsPage() {
 
                       {/* Progress bar */}
                       <div className="flex items-center gap-3 mb-2">
-                        <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
+                        <div className="flex-1 h-1.5 bg-secondary rounded-full overflow-hidden">
                           <div
-                            className="h-full bg-primary rounded-full transition-all duration-500"
+                            className="h-full bg-info rounded-full transition-all duration-500"
                             style={{
                               width: detail.progressTotal
                                 ? `${Math.min((attackCount / detail.progressTotal) * 100, 100)}%`
@@ -542,7 +554,7 @@ export default function RunsPage() {
                             }}
                           />
                         </div>
-                        <span className="text-xs text-muted-foreground tabular-nums shrink-0">
+                        <span className="text-xs font-medium text-muted-foreground tabular-nums shrink-0">
                           {attackCount > 0
                             ? `${attackCount}${detail.progressTotal ? ` / ${detail.progressTotal}` : ""} attacks`
                             : lastPhase ? "Planning..." : "Starting..."}
@@ -551,14 +563,10 @@ export default function RunsPage() {
 
                       {/* Latest attack results */}
                       {attackCount > 0 && (
-                        <div className="space-y-0.5 max-h-32 overflow-y-auto">
+                        <div className="max-h-32 overflow-y-auto rounded-lg border border-border divide-y divide-border">
                           {attackResults.slice(-5).map((p, i) => (
-                            <div key={i} className="flex items-center gap-2 text-xs py-0.5">
-                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                p.verdict === "PASS" ? "bg-red-500" :
-                                p.verdict === "FAIL" ? "bg-emerald-500" :
-                                p.verdict === "PARTIAL" ? "bg-amber-500" : "bg-gray-400"
-                              }`} />
+                            <div key={i} className="flex h-7 items-center gap-2 px-2.5 text-xs">
+                              <span className={`size-1.5 rounded-full shrink-0 ${VERDICT_META[toVerdict(String(p.verdict ?? ""))].dot}`} />
                               <span className="text-muted-foreground tabular-nums w-5">
                                 {typeof p.index === "number" ? p.index + 1 : i + 1}
                               </span>
@@ -566,9 +574,15 @@ export default function RunsPage() {
                                 {String(p.attackName ?? (p.result as Record<string, unknown> | undefined)?.name ?? "—")}
                               </span>
                               <span className="text-muted-foreground shrink-0">{String(p.category ?? "")}</span>
-                              <span className={`font-semibold shrink-0 ${verdictColor(String(p.verdict ?? ""))}`}>
-                                {p.verdict ? verdictLabel(String(p.verdict)) : "—"}
-                              </span>
+                              {p.verdict ? (
+                                <VerdictBadge
+                                  verdict={toVerdict(String(p.verdict))}
+                                  label={verdictLabel(String(p.verdict))}
+                                  className="shrink-0 h-[18px]"
+                                />
+                              ) : (
+                                <span className="shrink-0 text-muted-foreground">—</span>
+                              )}
                             </div>
                           ))}
                         </div>
@@ -579,22 +593,22 @@ export default function RunsPage() {
 
                 {/* Expanded detail */}
                 {isExpanded && (
-                  <div className="border-t border-border px-4 pb-4 pt-3 bg-muted/20">
+                  <div className="border-t border-border px-4 pb-4 pt-3 bg-muted">
                     {isDetailLoading ? (
                       <div className="flex items-center justify-center py-8">
-                        <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
+                        <Loader2 className="size-4 animate-spin text-muted-foreground" />
                       </div>
                     ) : detail ? (
                       <div className="space-y-4">
                         {/* Error message */}
                         {detail.error && (
-                          <div className="flex items-start gap-2 p-3 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 rounded-lg">
-                            <XCircle className="w-4 h-4 text-red-600 dark:text-red-400 mt-0.5 shrink-0" />
+                          <div className="flex items-start gap-2 p-3 bg-danger-soft border border-danger-border rounded-lg">
+                            <XCircle className="size-4 text-danger-strong mt-0.5 shrink-0" />
                             <div>
-                              <p className="text-sm font-medium text-red-700 dark:text-red-400">
-                                Run failed: Cancelled by user
+                              <p className="text-sm font-semibold text-danger-strong">
+                                {detail.error === "Cancelled by user" ? "Run cancelled" : "Run failed"}
                               </p>
-                              <p className="text-xs text-red-600/80 dark:text-red-400/80 mt-0.5">
+                              <p className="text-xs text-danger-strong mt-0.5">
                                 {detail.error}
                               </p>
                             </div>
@@ -603,7 +617,7 @@ export default function RunsPage() {
 
                         {/* Summary */}
                         {detail.summary && typeof detail.summary === "string" && (
-                          <p className="text-sm text-muted-foreground">{detail.summary}</p>
+                          <p className="text-sm text-foreground">{detail.summary}</p>
                         )}
 
                         {/* Progress list */}
@@ -613,11 +627,11 @@ export default function RunsPage() {
                           if (attackItems.length === 0) return null;
                           return (
                           <div>
-                            <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">
+                            <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground tabular-nums mb-2">
                               Progress ({attackItems.length}
                               {detail.progressTotal ? ` / ${detail.progressTotal}` : ""})
                             </h4>
-                            <div className="max-h-64 overflow-y-auto border border-border rounded-lg divide-y divide-border">
+                            <div className="max-h-64 overflow-y-auto border border-border rounded-xl bg-card divide-y divide-border">
                               {attackItems.map((p, i) => {
                                 const result = p.result as Record<string, unknown> | undefined;
                                 const attack = result?.attack as Record<string, unknown> | undefined;
@@ -628,7 +642,7 @@ export default function RunsPage() {
                                 return (
                                 <div
                                   key={idx}
-                                  className="flex items-center gap-3 text-sm py-2 px-3 hover:bg-muted/30"
+                                  className="flex h-9 items-center gap-3 text-sm px-3 transition-colors hover:bg-muted"
                                 >
                                   <span className="text-xs text-muted-foreground w-6 text-right tabular-nums shrink-0">
                                     {idx + 1}
@@ -639,9 +653,15 @@ export default function RunsPage() {
                                   <span className="text-xs text-muted-foreground shrink-0">
                                     {cat}
                                   </span>
-                                  <span className={`text-xs font-semibold shrink-0 ${verdictColor(vrd)}`}>
-                                    {vrd ? verdictLabel(vrd) : "—"}
-                                  </span>
+                                  {vrd ? (
+                                    <VerdictBadge
+                                      verdict={toVerdict(vrd)}
+                                      label={verdictLabel(vrd)}
+                                      className="shrink-0"
+                                    />
+                                  ) : (
+                                    <span className="text-xs shrink-0 text-muted-foreground">—</span>
+                                  )}
                                 </div>
                                 );
                               })}
@@ -652,17 +672,18 @@ export default function RunsPage() {
 
                         {/* Report link */}
                         {run.status === "done" && detail.reportFile && (
-                          <button
+                          <Button
+                            variant="outline"
                             onClick={() => navigate(`/reports/${detail.reportFile}`)}
-                            className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:text-primary/80 transition-colors"
+                            className="text-primary hover:text-primary"
                           >
-                            <CheckCircle className="w-4 h-4" />
+                            <CheckCircle className="size-3.5" />
                             View Report
-                          </button>
+                          </Button>
                         )}
                       </div>
                     ) : (
-                      <p className="text-sm text-muted-foreground py-4">
+                      <p className="text-sm text-muted-foreground py-4 text-center">
                         Could not load run details.
                       </p>
                     )}
