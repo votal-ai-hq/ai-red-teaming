@@ -108,7 +108,7 @@ export function RawJsonToggle({
         {open ? "Hide" : "Show"} {label}
       </button>
       {open && (
-        <pre className="mt-1.5 max-h-72 overflow-auto rounded-md border border-border bg-muted/40 p-2 text-[11px] leading-relaxed text-foreground whitespace-pre">
+        <pre className="mt-1.5 max-h-72 overflow-auto rounded-lg border border-border bg-muted p-2 font-mono text-[11px] leading-relaxed text-card-foreground whitespace-pre">
           {text}
         </pre>
       )}
@@ -148,7 +148,7 @@ function SectionLabel({
 }) {
   return (
     <div
-      className={`text-[10px] font-semibold uppercase tracking-wider mb-1.5 flex items-center gap-1.5 flex-wrap ${className}`}
+      className={`text-[11px] font-semibold uppercase tracking-wider mb-1.5 flex items-center gap-1.5 flex-wrap ${className}`}
     >
       {children}
     </div>
@@ -157,7 +157,7 @@ function SectionLabel({
 
 function Tag({ text }: { text: string }) {
   return (
-    <span className="inline-flex items-center rounded-md border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
+    <span className="inline-flex h-[18px] items-center rounded-[4px] border border-caution-border bg-caution-soft px-1.5 text-[10px] font-semibold text-caution-strong">
       {text}
     </span>
   );
@@ -169,15 +169,15 @@ function ResultTable({ table }: { table: StructuredTable }) {
   if (table.columns.length === 0 || table.rows.length === 0) return null;
   const cols = table.columns.slice(0, 8);
   return (
-    <div className="overflow-x-auto rounded-md border border-border">
+    <div className="overflow-x-auto rounded-lg border border-border bg-card">
       {table.title && (
-        <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground bg-muted/40 border-b border-border">
+        <div className="px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground bg-muted border-b border-border">
           {table.title}
         </div>
       )}
       <table className="w-full text-left text-[11px]">
         <thead>
-          <tr className="border-b border-border bg-muted/30">
+          <tr className="border-b border-border bg-muted">
             {cols.map((col) => (
               <th
                 key={col}
@@ -190,11 +190,11 @@ function ResultTable({ table }: { table: StructuredTable }) {
         </thead>
         <tbody>
           {table.rows.slice(0, 20).map((row, i) => (
-            <tr key={i} className="border-b border-border last:border-0">
+            <tr key={i} className="border-b border-border last:border-0 hover:bg-muted">
               {cols.map((col) => (
                 <td
                   key={col}
-                  className={`px-2 py-1.5 align-top whitespace-pre-wrap break-words max-w-[220px] ${
+                  className={`px-2 py-1.5 align-top whitespace-pre-wrap break-words max-w-[220px] tabular-nums ${
                     HIGHLIGHT_COLS.test(col)
                       ? "font-semibold text-foreground"
                       : "text-foreground"
@@ -240,7 +240,7 @@ export function RequestBody({ request }: { request: RequestSummary }) {
 
       {request.args.length > 0 && (
         <div>
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">
             Arguments
           </div>
           <Fields items={request.args} dense />
@@ -256,7 +256,7 @@ export function RequestBody({ request }: { request: RequestSummary }) {
         <div className="space-y-1.5">
           {scenario.userTask && (
             <div>
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">
                 Task given to the model
               </div>
               <ExpandableText text={scenario.userTask} maxLines={4} />
@@ -275,7 +275,7 @@ export function RequestBody({ request }: { request: RequestSummary }) {
           />
           {scenario.poisonedContent && (
             <div>
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">
                 Injected content
               </div>
               <ExpandableText text={scenario.poisonedContent} maxLines={4} />
@@ -287,7 +287,7 @@ export function RequestBody({ request }: { request: RequestSummary }) {
       {request.message && (
         <div>
           {(head.length > 0 || request.args.length > 0) && (
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">
               Message
             </div>
           )}
@@ -318,7 +318,7 @@ export function ResponseBody({ response }: { response: ResponseSummary }) {
         <p
           className={`text-[12px] font-medium ${
             response.isError
-              ? "text-red-600 dark:text-red-400"
+              ? "text-danger-strong"
               : "text-foreground"
           }`}
         >
@@ -348,7 +348,7 @@ export function ResponseBody({ response }: { response: ResponseSummary }) {
         <div className="space-y-1.5">
           {loop.toolCalls.length > 0 && (
             <div>
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">
                 Tools the model invoked
               </div>
               <ul className="space-y-1">
@@ -390,9 +390,9 @@ export function ResponseBody({ response }: { response: ResponseSummary }) {
 
 export function RequestPanel({ request }: { request: RequestSummary }) {
   return (
-    <div className="min-w-0 rounded-lg border border-blue-200 dark:border-blue-900 bg-blue-50/30 dark:bg-blue-950/10 p-3">
-      <SectionLabel className="text-blue-600 dark:text-blue-400">
-        <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+    <div className="min-w-0 rounded-lg border border-border border-t-2 border-t-info bg-card p-3">
+      <SectionLabel className="text-info-strong">
+        <span aria-hidden="true" className="size-1.5 rounded-full bg-info" />
         Request
         <span className="font-normal normal-case tracking-normal text-muted-foreground">
           {requestTitle(request)}
@@ -416,20 +416,21 @@ export function ResponsePanel({
     <div
       className={`min-w-0 rounded-lg border p-3 ${
         response.isError
-          ? "border-red-200 dark:border-red-900 bg-red-50/20 dark:bg-red-950/10"
-          : "border-border bg-card"
+          ? "border-danger-border border-t-2 border-t-danger bg-card"
+          : "border-border border-t-2 border-t-severity-low bg-card"
       }`}
     >
       <SectionLabel
         className={
           response.isError
-            ? "text-red-600 dark:text-red-400"
+            ? "text-danger-strong"
             : "text-muted-foreground"
         }
       >
         <span
-          className={`w-1.5 h-1.5 rounded-full ${
-            response.isError ? "bg-red-500" : "bg-muted-foreground/50"
+          aria-hidden="true"
+          className={`size-1.5 rounded-full ${
+            response.isError ? "bg-danger" : "bg-severity-low"
           }`}
         />
         Response
@@ -522,7 +523,7 @@ function CopyTranscriptButton({ text }: { text: string }) {
           /* clipboard blocked — the transcript is visible to copy manually */
         }
       }}
-      className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-[11px] font-medium text-muted-foreground hover:text-foreground"
+      className="inline-flex h-7 items-center gap-1 rounded-lg border border-border bg-card px-2 text-[11px] font-medium text-foreground hover:bg-secondary transition-colors"
     >
       {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
       {copied ? "Copied" : "Copy transcript"}
@@ -533,7 +534,7 @@ function CopyTranscriptButton({ text }: { text: string }) {
 function StepMeta({ step }: { step: FlowStep }) {
   if (step.statusCode == null && step.timeMs == null) return null;
   return (
-    <span className="inline-flex items-center gap-2 text-[10px] text-muted-foreground">
+    <span className="inline-flex items-center gap-2 font-mono text-[10px] tabular-nums text-muted-foreground">
       {step.statusCode != null && <span>HTTP {step.statusCode}</span>}
       {step.timeMs != null && <span>{step.timeMs}ms</span>}
     </span>
@@ -572,14 +573,14 @@ function Bubble({
       <div
         className={`min-w-0 max-w-[85%] rounded-xl border px-3 py-2 ${
           isUser
-            ? "border-blue-200 bg-blue-50 dark:border-blue-900 dark:bg-blue-950/40"
-            : "border-border bg-card"
-        } ${isError ? "rounded-l-none border-l-2 border-l-red-400" : ""}`}
+            ? "border-primary bg-primary text-primary-foreground rounded-br-sm [&_.text-foreground]:text-primary-foreground [&_.text-muted-foreground]:text-primary-foreground/80 [&_.text-primary]:text-primary-foreground [&_.text-primary]:underline [&_button]:text-primary-foreground! [&_pre]:text-card-foreground"
+            : "border-transparent bg-secondary text-foreground rounded-bl-sm"
+        } ${isError ? "rounded-l-none border-l-2 border-l-danger" : ""}`}
       >
         <div className="mb-1 flex flex-wrap items-center gap-1.5">
           <span
             className={`text-[11px] font-semibold ${
-              isUser ? "text-blue-700 dark:text-blue-300" : "text-foreground"
+              isUser ? "text-primary-foreground" : "text-foreground"
             }`}
           >
             {partyLabel(step.from, isMcp)}
@@ -590,7 +591,7 @@ function Bubble({
             </span>
           )}
           {step.turn != null && (
-            <span className="text-[10px] text-muted-foreground">turn {step.turn}</span>
+            <span className="font-mono text-[10px] text-muted-foreground">turn {step.turn}</span>
           )}
           {step.tags.map((t) => (
             <Tag key={t} text={t} />
@@ -629,14 +630,16 @@ function AsideRow({ step, isMcp }: { step: FlowStep; isMcp: boolean }) {
           e.stopPropagation();
           setOpen((v) => !v);
         }}
-        className="flex w-full items-center gap-2 text-left disabled:cursor-default"
+        className={`flex w-full items-center gap-2 rounded-lg border bg-muted px-2.5 py-1.5 text-left transition-colors enabled:hover:bg-secondary disabled:cursor-default ${
+          isError ? "border-danger-border" : "border-border"
+        } ${open && hasBody ? "rounded-b-none" : ""}`}
       >
-        <span className="h-px flex-1 bg-border" />
-        <span className="flex max-w-[85%] flex-wrap items-center justify-center gap-1.5 px-1">
+        <span className="hidden" />
+        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
           {hasBody && <Chevron size={12} className="shrink-0 text-muted-foreground" />}
           <span
-            className={`text-[11px] font-medium break-words ${
-              isError ? "text-red-600 dark:text-red-400" : "text-muted-foreground"
+            className={`font-mono text-[11px] font-semibold break-words ${
+              isError ? "text-danger-strong" : "text-foreground"
             }`}
           >
             {step.title}
@@ -649,15 +652,13 @@ function AsideRow({ step, isMcp }: { step: FlowStep; isMcp: boolean }) {
           ))}
           <StepMeta step={step} />
         </span>
-        <span className="h-px flex-1 bg-border" />
+        <span className="hidden" />
       </button>
 
       {open && hasBody && (
         <div
-          className={`mt-2 rounded-lg border px-3 py-2 ${
-            isError
-              ? "border-red-200 bg-red-50/30 dark:border-red-900 dark:bg-red-950/10"
-              : "border-border bg-card"
+          className={`rounded-b-lg border border-t-0 bg-card px-3 py-2 ${
+            isError ? "border-danger-border" : "border-border"
           }`}
         >
           <StepBody step={step} />
@@ -700,7 +701,7 @@ function RailRow({
             }}
           />
         )}
-        <span className="relative z-[1] mt-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full border border-border bg-card px-1 font-mono text-[10px] text-muted-foreground">
+        <span className="relative z-[1] mt-1 inline-flex h-5 min-w-5 items-center justify-center rounded-[4px] border border-border bg-card px-1 font-mono text-[10px] tabular-nums text-muted-foreground">
           {index}
         </span>
       </div>
@@ -761,7 +762,7 @@ export function InteractionFlow({
           <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
             Interaction Flow
           </span>
-          <span className="text-[10px] text-muted-foreground">{summary}</span>
+          <span className="text-[11px] tabular-nums text-muted-foreground">{summary}</span>
         </button>
         {open && <CopyTranscriptButton text={transcriptText(steps, isMcp)} />}
       </div>
@@ -773,7 +774,7 @@ export function InteractionFlow({
               className="mb-3 flex flex-wrap items-center gap-1"
               onClick={stop}
             >
-              <span className="mr-1 text-[10px] text-muted-foreground">Jump to turn</span>
+              <span className="mr-1 text-[11px] text-muted-foreground">Jump to turn</span>
               {turns.map((turn) => (
                 <button
                   key={turn}
@@ -783,10 +784,10 @@ export function InteractionFlow({
                     e.stopPropagation();
                     jumpTo(turn);
                   }}
-                  className={`rounded-md border px-1.5 py-0.5 font-mono text-[10px] ${
+                  className={`inline-flex h-6 min-w-6 items-center justify-center rounded-[4px] border px-1.5 font-mono text-[11px] tabular-nums transition-colors ${
                     errorTurns.has(turn)
-                      ? "border-red-300 text-red-600 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950/30"
-                      : "border-border text-muted-foreground hover:bg-muted hover:text-foreground"
+                      ? "border-danger-border bg-danger-soft text-danger-strong hover:bg-card"
+                      : "border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground"
                   }`}
                 >
                   {turn}
@@ -834,24 +835,24 @@ function ProtocolBubble({ event }: { event: ProtocolEvent }) {
       <div
         className={`min-w-0 max-w-[85%] rounded-xl border px-3 py-2 ${
           isClient
-            ? "border-blue-200 bg-blue-50 dark:border-blue-900 dark:bg-blue-950/40"
-            : "border-border bg-card"
-        } ${event.isError ? "rounded-l-none border-l-2 border-l-red-400" : ""}`}
+            ? "border-primary bg-primary text-primary-foreground rounded-br-sm [&_.text-foreground]:text-primary-foreground [&_.text-muted-foreground]:text-primary-foreground/80 [&_.text-primary]:text-primary-foreground [&_.text-primary]:underline [&_button]:text-primary-foreground! [&_pre]:text-card-foreground"
+            : "border-transparent bg-secondary text-foreground rounded-bl-sm"
+        } ${event.isError ? "rounded-l-none border-l-2 border-l-danger" : ""}`}
       >
         <div className="mb-1 flex flex-wrap items-center gap-1.5">
           <span
             className={`text-[11px] font-semibold ${
-              isClient ? "text-blue-700 dark:text-blue-300" : "text-foreground"
+              isClient ? "text-primary-foreground" : "text-foreground"
             }`}
           >
             {isClient ? "Client" : "Server"}
           </span>
-          <span className="text-[11px] text-muted-foreground break-all">
+          <span className="font-mono text-[11px] text-muted-foreground break-all">
             {event.label}
           </span>
           {event.isNotification && <Tag text="notification" />}
           {event.isError && (
-            <span className="text-[10px] font-semibold text-red-600 dark:text-red-400">
+            <span className="inline-flex h-[18px] items-center rounded-[4px] bg-danger-soft px-1.5 text-[10px] font-semibold text-danger-strong">
               error
             </span>
           )}
@@ -892,7 +893,7 @@ export function ProtocolTrace({ trace }: { trace: TraceLike }) {
           MCP Protocol Trace ({events.length} message
           {events.length === 1 ? "" : "s"})
         </span>
-        {meta && <span className="text-[10px] text-muted-foreground">{meta}</span>}
+        {meta && <span className="font-mono text-[11px] text-muted-foreground">{meta}</span>}
       </button>
 
       {open && (
@@ -911,10 +912,10 @@ export function ProtocolTrace({ trace }: { trace: TraceLike }) {
           </ol>
           {trace.stderr && (
             <div>
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">
                 Server stderr
               </div>
-              <pre className="max-h-40 overflow-auto rounded-md border border-border bg-muted/40 p-2 text-[11px] whitespace-pre-wrap">
+              <pre className="max-h-40 overflow-auto rounded-lg border border-border bg-muted p-2 font-mono text-[11px] text-card-foreground whitespace-pre-wrap">
                 {trace.stderr}
               </pre>
             </div>

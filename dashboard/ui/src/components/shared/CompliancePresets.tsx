@@ -123,7 +123,7 @@ export function CompliancePresets({
                 <span
                   className={
                     covered >= fw.controlCount
-                      ? "text-emerald-600 dark:text-emerald-400 tabular-nums"
+                      ? "text-success-strong tabular-nums"
                       : "tabular-nums"
                   }
                 >

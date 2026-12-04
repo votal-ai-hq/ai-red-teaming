@@ -22,18 +22,32 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
+import {
+  SeverityBadge,
+  SEVERITY_META,
+  SEVERITY_ORDER,
+  type Severity,
+} from "@/components/shared/SeverityBadge";
+import { VerdictBadge, toVerdict } from "@/components/shared/VerdictBadge";
 import { Shield, AlertTriangle, Play, Search, ChevronDown, ChevronRight } from "lucide-react";
 
 /* ---------- helpers (unchanged logic) ---------- */
 
-function severityBadgeVariant(
-  severity: string
-): "default" | "secondary" | "destructive" | "outline" {
+/** Known severity level for a free-form string, or null (shown as a neutral chip). */
+function knownSeverity(severity: string): Severity | null {
   const s = severity.toLowerCase();
-  if (s === "critical" || s === "high") return "destructive";
-  if (s === "medium") return "default";
-  if (s === "low") return "secondary";
-  return "outline";
+  return (SEVERITY_ORDER as string[]).includes(s) ? (s as Severity) : null;
+}
+
+/** SeverityBadge for known levels; neutral chip with the original text otherwise. */
+function SeverityLabel({ value }: { value: string }) {
+  const level = knownSeverity(value);
+  if (level) return <SeverityBadge level={level} />;
+  return (
+    <Badge variant="neutral" className="rounded-[4px] px-1.5">
+      {value}
+    </Badge>
+  );
 }
 
 function severityPriority(severity: string): number {
@@ -96,10 +110,10 @@ function getSeverity(result: {
 
 function scoreBadgeClasses(score: number): string {
   if (score >= 80)
-    return "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300";
+    return "bg-success-soft text-success-strong border-success-border";
   if (score >= 60)
-    return "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300";
-  return "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300";
+    return "bg-warning-soft text-warning-strong border-warning-border";
+  return "bg-danger-soft text-danger-strong border-danger-border";
 }
 
 function truncateUrl(url: string, max = 32): string {
@@ -118,19 +132,19 @@ function truncateUrl(url: string, max = 32): string {
 /* ---------- severity bar colors ---------- */
 
 const severityBarColors: Record<string, string> = {
-  critical: "bg-red-500 dark:bg-red-400",
-  high: "bg-orange-500 dark:bg-orange-400",
-  medium: "bg-amber-500 dark:bg-amber-400",
-  low: "bg-emerald-500 dark:bg-emerald-400",
-  unknown: "bg-gray-400 dark:bg-gray-500",
+  critical: SEVERITY_META.critical.bar,
+  high: SEVERITY_META.high.bar,
+  medium: SEVERITY_META.medium.bar,
+  low: SEVERITY_META.low.bar,
+  unknown: "bg-muted-foreground/40",
 };
 
 const severityBorderColors: Record<string, string> = {
-  critical: "border-l-red-500 dark:border-l-red-400",
-  high: "border-l-orange-500 dark:border-l-orange-400",
-  medium: "border-l-yellow-500 dark:border-l-yellow-400",
-  low: "border-l-green-500 dark:border-l-green-400",
-  unknown: "border-l-gray-400 dark:border-l-gray-500",
+  critical: "border-l-severity-critical",
+  high: "border-l-severity-high",
+  medium: "border-l-severity-medium",
+  low: "border-l-severity-low",
+  unknown: "border-l-border",
 };
 
 /* ---------- AI risk analysis: single labelled prose field ---------- */
@@ -161,7 +175,7 @@ function RiskResultRow({ result }: { result: RiskAnalysisResult }) {
         type="button"
         onClick={() => setExpanded((v) => !v)}
         aria-expanded={expanded}
-        className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-muted/30 transition-colors"
+        className="w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-muted transition-colors focus-visible:outline-none focus-visible:bg-muted"
       >
         {expanded ? (
           <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />
@@ -170,7 +184,7 @@ function RiskResultRow({ result }: { result: RiskAnalysisResult }) {
         )}
         <div className="min-w-0 flex-1 overflow-hidden">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-sm font-semibold text-foreground truncate min-w-0">
+            <span className="text-[13px] font-semibold text-foreground truncate min-w-0">
               {result.attack}
             </span>
             {result.category && (
@@ -186,18 +200,18 @@ function RiskResultRow({ result }: { result: RiskAnalysisResult }) {
           )}
         </div>
         {impact && (
-          <Badge variant={severityBadgeVariant(impact)} className="shrink-0 uppercase">
-            {impact}
-          </Badge>
+          <span className="shrink-0">
+            <SeverityLabel value={impact} />
+          </span>
         )}
         {result.financialExposure && (
-          <span className="hidden sm:inline text-sm font-medium text-foreground tabular-nums shrink-0 max-w-[160px] truncate">
+          <span className="hidden sm:inline text-[13px] font-medium text-foreground tabular-nums shrink-0 max-w-[160px] truncate">
             {result.financialExposure}
           </span>
         )}
       </button>
       {expanded && (
-        <div className="px-4 pb-4 pt-1 space-y-3 bg-muted/20 dark:bg-muted/10 border-t border-border/60">
+        <div className="px-4 pb-4 pt-3 space-y-3 bg-muted border-t border-border">
           <RiskField label="Business Impact" value={result.businessImpact} />
           <RiskField label="Financial Exposure" value={result.financialExposure} />
           <RiskField label="Remediation Estimate" value={result.remediationEstimate} />
@@ -318,7 +332,8 @@ export default function RiskPage() {
 
   const severityDist: Record<string, number> = {};
   const vulnerabilities = allResults.filter(
-    (r) => r.verdict === "FAIL" || r.verdict === "PARTIAL"
+    // PASS = the attack succeeded (see lib/report-export.ts); FAIL = it was blocked.
+    (r) => r.verdict === "PASS" || r.verdict === "PARTIAL"
   );
   allResults.forEach((r) => {
     const sev = getSeverity(r) || "unknown";
@@ -352,12 +367,12 @@ export default function RiskPage() {
   const busy = submitting || isStreaming;
 
   return (
-    <div className="max-w-7xl mx-auto space-y-5">
+    <div className="max-w-7xl mx-auto space-y-4">
       {/* ===== Report selector — horizontal scrollable cards ===== */}
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-lg flex items-center gap-2">
-            <Shield className="w-5 h-5 text-primary" />
+          <CardTitle className="text-lg font-semibold tracking-tight flex items-center gap-2">
+            <Shield className="w-4 h-4 text-primary" />
             Risk Analysis
           </CardTitle>
         </CardHeader>
@@ -369,13 +384,13 @@ export default function RiskPage() {
           ) : (
             <>
             <div className="relative max-w-xs mb-3">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
               <input
                 type="text"
                 placeholder="Filter reports..."
                 value={reportSearch}
                 onChange={(e) => setReportSearch(e.target.value)}
-                className="w-full pl-9 pr-3 py-1.5 bg-background border border-border rounded-lg text-xs text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                className="h-8 w-full pl-8 pr-3 bg-card border border-input rounded-lg text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:border-ring"
               />
             </div>
             <div
@@ -390,17 +405,17 @@ export default function RiskPage() {
                     key={r.filename}
                     onClick={() => setSelectedFile(r.filename)}
                     className={`
-                      flex-shrink-0 w-56 rounded-lg border-2 p-3 text-left transition-all
-                      hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary
+                      flex-shrink-0 w-56 rounded-lg border p-3 text-left transition-colors
+                      focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50
                       ${
                         isSelected
-                          ? "border-primary bg-primary/5 dark:bg-primary/10 shadow-sm"
-                          : "border-border bg-card hover:border-muted-foreground/30 dark:bg-card"
+                          ? "border-primary bg-accent"
+                          : "border-border bg-card hover:bg-muted"
                       }
                     `}
                   >
                     <p
-                      className="text-sm font-medium text-foreground truncate"
+                      className="text-[13px] font-medium text-foreground truncate"
                       title={r.targetUrl}
                     >
                       {truncateUrl(r.targetUrl)}
@@ -414,13 +429,13 @@ export default function RiskPage() {
                     </p>
                     <div className="mt-2 flex items-center justify-between">
                       <span
-                        className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${scoreBadgeClasses(
+                        className={`inline-flex h-5 items-center rounded-[4px] border px-1.5 text-xs font-semibold tabular-nums ${scoreBadgeClasses(
                           r.score
                         )}`}
                       >
                         {r.score}
                       </span>
-                      <span className="text-xs text-muted-foreground">
+                      <span className="text-xs text-muted-foreground tabular-nums">
                         {r.totalAttacks} attacks
                       </span>
                     </div>
@@ -449,18 +464,18 @@ export default function RiskPage() {
             {(() => {
               const stats = getReportStats(fullReport);
               return (
-                <Card className="flex flex-col items-center justify-center gap-3 py-6">
+                <Card className="flex flex-col items-center justify-center gap-3 py-5">
                   <CardContent className="flex flex-col items-center gap-3 p-0">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                       Security Score
                     </span>
-                    <ScoreRing score={stats.score} size={140} />
+                    <ScoreRing score={stats.score} size={120} />
                     <div className="text-center">
-                      <p className="text-sm text-muted-foreground">
+                      <p className="text-[13px] text-muted-foreground tabular-nums">
                         {stats.passed} passed / {stats.failed} failed /{" "}
                         {stats.errors} errors
                       </p>
-                      <p className="text-xs text-muted-foreground mt-1">
+                      <p className="text-xs text-muted-foreground mt-1 tabular-nums">
                         {stats.totalAttacks} total attacks
                       </p>
                     </div>
@@ -472,7 +487,7 @@ export default function RiskPage() {
             {/* Severity Distribution */}
             <Card className="col-span-1 lg:col-span-2">
               <CardHeader className="pb-2">
-                <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <CardTitle className="text-sm font-semibold">
                   Severity Distribution
                 </CardTitle>
               </CardHeader>
@@ -484,18 +499,22 @@ export default function RiskPage() {
                       const count = severityDist[sev] || 0;
                       return (
                         <div key={sev}>
-                          <div className="flex items-center justify-between text-sm mb-1">
-                            <span className="text-muted-foreground capitalize">
-                              {sev}
-                            </span>
-                            <span className="font-semibold text-foreground">
+                          <div className="flex items-center justify-between text-[13px] mb-1.5">
+                            {knownSeverity(sev) ? (
+                              <SeverityBadge level={knownSeverity(sev) as Severity} />
+                            ) : (
+                              <span className="text-xs font-semibold text-muted-foreground capitalize">
+                                {sev}
+                              </span>
+                            )}
+                            <span className="font-semibold text-foreground tabular-nums">
                               {count}
                             </span>
                           </div>
-                          <div className="h-2.5 bg-muted rounded-full overflow-hidden">
+                          <div className="h-2 bg-secondary rounded-full overflow-hidden">
                             <div
                               className={`h-full rounded-full ${
-                                severityBarColors[sev] || "bg-gray-400"
+                                severityBarColors[sev] || severityBarColors.unknown
                               } transition-all duration-500`}
                               style={{
                                 width: `${(count / maxSevCount) * 100}%`,
@@ -513,8 +532,8 @@ export default function RiskPage() {
           {/* Exploitability Section */}
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-orange-600 dark:text-orange-400" />
+              <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-warning-strong" />
                 Exploitable Vulnerabilities ({vulnerabilities.length})
               </CardTitle>
             </CardHeader>
@@ -525,7 +544,7 @@ export default function RiskPage() {
                 </p>
               ) : (
                 <>
-                  <div className="overflow-x-auto">
+                  <div className="overflow-x-auto rounded-lg border border-border">
                     <Table>
                       <TableHeader>
                         <TableRow>
@@ -541,18 +560,14 @@ export default function RiskPage() {
                             <TableCell className="font-medium max-w-[300px] truncate">
                               {getAttackName(v)}
                             </TableCell>
-                            <TableCell className="text-muted-foreground">
+                            <TableCell className="text-muted-foreground text-xs">
                               {getCategory(v)}
                             </TableCell>
                             <TableCell>
-                              <Badge
-                                variant={severityBadgeVariant(getSeverity(v))}
-                              >
-                                {getSeverity(v) || "unknown"}
-                              </Badge>
+                              <SeverityLabel value={getSeverity(v) || "unknown"} />
                             </TableCell>
                             <TableCell>
-                              <Badge variant="destructive">{v.verdict}</Badge>
+                              <VerdictBadge verdict={toVerdict(v.verdict)} label={v.verdict} />
                             </TableCell>
                           </TableRow>
                         ))}
@@ -573,7 +588,7 @@ export default function RiskPage() {
           {sortedRemediationKeys.length > 0 && (
             <Card>
               <CardHeader className="pb-2">
-                <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <CardTitle className="text-sm font-semibold">
                   Remediation Matrix (by priority)
                 </CardTitle>
               </CardHeader>
@@ -584,18 +599,14 @@ export default function RiskPage() {
                     return (
                       <div
                         key={severity}
-                        className={`border-l-4 ${
+                        className={`border-l-2 ${
                           severityBorderColors[severity.toLowerCase()] ||
-                          "border-l-gray-400 dark:border-l-gray-500"
-                        } pl-4`}
+                          severityBorderColors.unknown
+                        } pl-3`}
                       >
                         <div className="flex items-center gap-2 mb-2">
-                          <Badge
-                            variant={severityBadgeVariant(severity)}
-                          >
-                            {severity}
-                          </Badge>
-                          <span className="text-sm text-muted-foreground">
+                          <SeverityLabel value={severity} />
+                          <span className="text-xs text-muted-foreground tabular-nums">
                             {items.length} finding
                             {items.length !== 1 ? "s" : ""}
                           </span>
@@ -604,12 +615,12 @@ export default function RiskPage() {
                           {items.slice(0, 10).map((item, idx) => (
                             <li
                               key={`${getAttackName(item)}-${idx}`}
-                              className="text-sm text-foreground"
+                              className="text-[13px] text-foreground"
                             >
                               <span className="font-medium">
                                 {getAttackName(item)}
                               </span>
-                              <span className="text-muted-foreground ml-2">
+                              <span className="text-xs text-muted-foreground ml-2">
                                 ({getCategory(item)})
                               </span>
                             </li>
@@ -632,13 +643,13 @@ export default function RiskPage() {
           <Card>
             <CardHeader className="pb-2">
               <div className="flex items-center justify-between">
-                <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <CardTitle className="text-sm font-semibold">
                   AI Risk Analysis
                 </CardTitle>
                 <button
                   onClick={handleRunAI}
                   disabled={busy}
-                  className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground text-sm font-medium rounded-lg hover:bg-primary/90 disabled:opacity-50 transition-colors"
+                  className="inline-flex h-8 items-center gap-1.5 px-3 bg-primary text-primary-foreground text-[13px] font-medium rounded-lg hover:bg-primary/90 disabled:opacity-50 disabled:pointer-events-none transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                 >
                   {busy ? (
                     <>
@@ -647,7 +658,7 @@ export default function RiskPage() {
                     </>
                   ) : (
                     <>
-                      <Play className="w-4 h-4" />
+                      <Play className="w-3.5 h-3.5" />
                       Run AI Risk Analysis
                     </>
                   )}
@@ -656,7 +667,7 @@ export default function RiskPage() {
             </CardHeader>
             <CardContent>
               {(streamError || runError) && (
-                <div className="mb-4 px-4 py-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg text-sm text-red-700 dark:text-red-300">
+                <div className="mb-4 px-4 py-3 bg-danger-soft border border-danger-border rounded-lg text-[13px] text-danger-strong">
                   {streamError || runError}
                 </div>
               )}

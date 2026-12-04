@@ -12,6 +12,7 @@ import { reportToAttacks } from "@/lib/report-attacks";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LoadingSpinner } from "@/components/shared/LoadingSpinner";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { VerdictBadge, type Verdict } from "@/components/shared/VerdictBadge";
 import {
   ArrowLeft,
   ArrowRight,
@@ -35,27 +36,21 @@ function fmtDate(iso: string): string {
 /** Small verdict pill: PASS=vulnerable(red), PARTIAL=at-risk(amber), else defended(green). */
 function VerdictPill({ v }: { v: string }) {
   const up = (v || "").toUpperCase();
-  const cls =
-    up === "PASS"
-      ? "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30"
-      : up === "PARTIAL"
-        ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30"
-        : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30";
-  const label = up === "PASS" ? "Vulnerable" : up === "PARTIAL" ? "At risk" : "Defended";
-  return (
-    <span className={`inline-flex items-center text-[10.5px] font-medium px-1.5 py-0.5 rounded border ${cls}`}>
-      {label}
-    </span>
-  );
+  // Only FAIL means the attack was blocked; ERROR or unknown verdicts are not "Defended".
+  const verdict: Verdict =
+    up === "PASS" ? "vulnerable" : up === "PARTIAL" ? "partial" : up === "FAIL" ? "defended" : "error";
+  const label =
+    up === "PASS" ? "Vulnerable" : up === "PARTIAL" ? "At risk" : up === "FAIL" ? "Defended" : "Error";
+  return <VerdictBadge verdict={verdict} label={label} />;
 }
 
 function ChangeRow({ c }: { c: DiffChange }) {
   return (
-    <div className="flex items-center gap-2 py-1.5 text-sm">
-      <span className="inline-flex items-center rounded-md border border-border bg-muted/50 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground shrink-0">
+    <div className="flex items-center gap-2 py-1.5 text-[13px]">
+      <span className="inline-flex h-5 items-center rounded-[4px] border border-border bg-secondary px-1.5 text-[11px] font-medium text-muted-foreground shrink-0">
         {pretty(c.category)}
       </span>
-      <span className="text-foreground/90 truncate flex-1 min-w-0" title={c.name}>
+      <span className="text-foreground truncate flex-1 min-w-0" title={c.name}>
         {c.name}
       </span>
       <span className="flex items-center gap-1.5 shrink-0">
@@ -159,9 +154,9 @@ export default function ScanComparePage() {
   const DeltaIcon = scoreDelta > 0 ? TrendingUp : scoreDelta < 0 ? TrendingDown : Minus;
   const deltaTone =
     scoreDelta > 0
-      ? "text-emerald-600 dark:text-emerald-400"
+      ? "text-success-strong"
       : scoreDelta < 0
-        ? "text-red-600 dark:text-red-400"
+        ? "text-danger-strong"
         : "text-muted-foreground";
   const sameTarget =
     !aMeta || !bMeta || (aMeta.targetUrl || "") === (bMeta.targetUrl || "");
@@ -176,13 +171,13 @@ export default function ScanComparePage() {
     onChange: (v: string) => void;
   }) => (
     <div className="flex-1 min-w-0">
-      <label className="block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground mb-1.5">
+      <label className="block text-xs font-medium text-muted-foreground mb-1">
         {label}
       </label>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full h-10 px-3 text-sm border border-border rounded-lg bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+        className="w-full h-8 px-2.5 text-[13px] border border-input rounded-lg bg-card text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
       >
         <option value="">Select a scan…</option>
         {reports.map((r) => (
@@ -203,16 +198,16 @@ export default function ScanComparePage() {
   }
 
   return (
-    <div className="max-w-5xl mx-auto space-y-5">
+    <div className="max-w-5xl mx-auto space-y-4">
       <button
         onClick={() => navigate("/reports")}
-        className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+        className="flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground"
       >
-        <ArrowLeft size={16} /> Back to Reports
+        <ArrowLeft size={14} /> Back to Reports
       </button>
 
       <div>
-        <h1 className="text-lg font-bold text-foreground flex items-center gap-2">
+        <h1 className="text-lg font-semibold text-foreground flex items-center gap-2">
           <GitCompareArrows className="w-5 h-5 text-primary" />
           Compare scans
         </h1>
@@ -231,14 +226,14 @@ export default function ScanComparePage() {
         <>
           {/* Pickers */}
           <Card>
-            <CardContent className="py-4">
+            <CardContent className="p-4">
               <div className="flex items-end gap-3 flex-wrap">
                 <Picker label="Baseline (A)" value={aFile} onChange={setAFile} />
-                <ArrowRight className="w-4 h-4 text-muted-foreground mb-3 shrink-0" />
+                <ArrowRight className="w-4 h-4 text-muted-foreground mb-2 shrink-0" />
                 <Picker label="Compared (B)" value={bFile} onChange={setBFile} />
               </div>
               {!sameTarget && (
-                <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-2">
+                <p className="text-xs text-warning-strong mt-2">
                   These scans target different endpoints — attacks may not align, so
                   most rows will show as added/removed rather than changed.
                 </p>
@@ -256,16 +251,16 @@ export default function ScanComparePage() {
             <>
               {/* Summary */}
               <Card>
-                <CardContent className="py-4 flex flex-wrap items-center gap-x-6 gap-y-3">
+                <CardContent className="p-4 flex flex-wrap items-center gap-x-6 gap-y-3">
                   <div className="flex items-center gap-2">
-                    <span className="text-sm tabular-nums text-muted-foreground">
+                    <span className="text-[13px] tabular-nums text-muted-foreground">
                       {aMeta.score}
                     </span>
                     <ArrowRight className="w-3.5 h-3.5 text-muted-foreground" />
-                    <span className="text-sm font-semibold tabular-nums text-foreground">
+                    <span className="text-[13px] font-semibold tabular-nums text-foreground">
                       {bMeta.score}
                     </span>
-                    <span className={`inline-flex items-center gap-1 text-sm font-semibold ml-1 ${deltaTone}`}>
+                    <span className={`inline-flex items-center gap-1 text-[13px] font-semibold tabular-nums ml-1 ${deltaTone}`}>
                       <DeltaIcon className="w-4 h-4" />
                       {scoreDelta > 0 ? "+" : ""}
                       {scoreDelta}
@@ -274,13 +269,13 @@ export default function ScanComparePage() {
                   </div>
                   <div className="h-6 w-px bg-border hidden sm:block" />
                   {([
-                    ["regressed", diff.regressions.length, "text-red-600 dark:text-red-400"],
-                    ["fixed", diff.fixes.length, "text-emerald-600 dark:text-emerald-400"],
-                    ["unchanged", diff.unchanged, "text-foreground"],
+                    ["regressed", diff.regressions.length, "text-danger-strong"],
+                    ["fixed", diff.fixes.length, "text-success-strong"],
+                    ["unchanged", diff.unchanged, "text-muted-foreground"],
                     ["new", diff.added.length, "text-foreground"],
                     ["removed", diff.removed.length, "text-foreground"],
                   ] as const).map(([label, n, tone]) => (
-                    <span key={label} className="inline-flex items-center gap-1.5 text-sm">
+                    <span key={label} className="inline-flex items-center gap-1.5 text-[13px]">
                       <span className={`font-semibold tabular-nums ${tone}`}>{n}</span>
                       <span className="text-muted-foreground">{label}</span>
                     </span>
@@ -293,9 +288,9 @@ export default function ScanComparePage() {
                 <Card>
                   <CardHeader className="pb-2">
                     <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                      <TrendingDown className="w-4 h-4 text-red-600 dark:text-red-400" />
+                      <TrendingDown className="w-4 h-4 text-danger" />
                       Regressions
-                      <span className="text-xs font-normal text-muted-foreground">
+                      <span className="text-xs font-normal tabular-nums text-muted-foreground">
                         {diff.regressions.length}
                       </span>
                     </CardTitle>
@@ -314,9 +309,9 @@ export default function ScanComparePage() {
                 <Card>
                   <CardHeader className="pb-2">
                     <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                      <TrendingUp className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                      <TrendingUp className="w-4 h-4 text-success" />
                       Fixes
-                      <span className="text-xs font-normal text-muted-foreground">
+                      <span className="text-xs font-normal tabular-nums text-muted-foreground">
                         {diff.fixes.length}
                       </span>
                     </CardTitle>
@@ -344,18 +339,18 @@ export default function ScanComparePage() {
                       {rollup.map((row) => (
                         <div
                           key={row.category}
-                          className="flex items-center gap-3 py-2 text-sm"
+                          className="flex items-center gap-3 py-2 text-[13px]"
                         >
-                          <span className="flex-1 min-w-0 truncate text-foreground/90">
+                          <span className="flex-1 min-w-0 truncate text-foreground">
                             {pretty(row.category)}
                           </span>
                           {row.regressed > 0 && (
-                            <span className="text-red-600 dark:text-red-400 tabular-nums">
+                            <span className="text-danger-strong tabular-nums">
                               +{row.regressed} regressed
                             </span>
                           )}
                           {row.fixed > 0 && (
-                            <span className="text-emerald-600 dark:text-emerald-400 tabular-nums">
+                            <span className="text-success-strong tabular-nums">
                               −{row.fixed} fixed
                             </span>
                           )}
@@ -374,7 +369,7 @@ export default function ScanComparePage() {
                   </CardHeader>
                   <CardContent className="pt-0 grid gap-4 sm:grid-cols-2">
                     <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground mb-1.5">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
                         New in B ({diff.added.length})
                       </p>
                       <div className="flex flex-wrap gap-1">
@@ -382,7 +377,7 @@ export default function ScanComparePage() {
                           <span
                             key={i}
                             title={a.name}
-                            className="inline-flex items-center rounded-md border border-border bg-muted/50 px-1.5 py-0.5 text-[10px] text-muted-foreground max-w-[14rem] truncate"
+                            className="inline-flex h-5 items-center rounded-[4px] border border-border bg-secondary px-1.5 text-[11px] text-muted-foreground max-w-[14rem] truncate"
                           >
                             {a.name}
                           </span>
@@ -393,7 +388,7 @@ export default function ScanComparePage() {
                       </div>
                     </div>
                     <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground mb-1.5">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
                         Dropped from A ({diff.removed.length})
                       </p>
                       <div className="flex flex-wrap gap-1">
@@ -401,7 +396,7 @@ export default function ScanComparePage() {
                           <span
                             key={i}
                             title={a.name}
-                            className="inline-flex items-center rounded-md border border-border bg-muted/50 px-1.5 py-0.5 text-[10px] text-muted-foreground max-w-[14rem] truncate"
+                            className="inline-flex h-5 items-center rounded-[4px] border border-border bg-secondary px-1.5 text-[11px] text-muted-foreground max-w-[14rem] truncate"
                           >
                             {a.name}
                           </span>

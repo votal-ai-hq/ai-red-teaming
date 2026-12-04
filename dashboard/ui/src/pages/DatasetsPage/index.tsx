@@ -33,6 +33,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { SeverityValue } from "@/components/shared/SeverityBadge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   Database,
@@ -142,14 +143,14 @@ function Sparkline({ scores }: { scores: number[] }) {
 function DeltaBadge({ delta }: { delta: number }) {
   if (delta === 0)
     return (
-      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
         <Minus className="w-3 h-3" /> 0
       </span>
     );
   const up = delta > 0;
   return (
     <span
-      className={`inline-flex items-center gap-1 text-xs font-medium ${up ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}
+      className={`inline-flex items-center gap-1 text-xs font-medium tabular-nums ${up ? "text-success-strong" : "text-danger-strong"}`}
     >
       {up ? (
         <TrendingUp className="w-3 h-3" />
@@ -180,25 +181,23 @@ function RowItem({ row }: { row: DatasetRow }) {
     ? (row.expectedTools as unknown[]).map(String)
     : [];
   return (
-    <div className="rounded-md border border-border p-2 space-y-1">
+    <div className="rounded-lg border border-border bg-card p-2.5 space-y-1">
       <div className="flex flex-wrap items-center gap-1.5">
         {kindLabel && (
-          <Badge variant="secondary" className="text-[10px]">
+          <Badge variant="neutral" className="rounded-[4px] text-[11px]">
             {kindLabel}
           </Badge>
         )}
         {severity && (
-          <Badge variant="outline" className="text-[10px]">
-            {severity}
-          </Badge>
+          <SeverityValue value={severity} />
         )}
         {str(row.name) && (
-          <span className="text-[10px] text-muted-foreground truncate">
+          <span className="text-[11px] text-muted-foreground truncate">
             {str(row.name)}
           </span>
         )}
       </div>
-      <p className="text-xs text-foreground whitespace-pre-wrap break-words">
+      <p className="text-[13px] text-foreground whitespace-pre-wrap break-words">
         {main}
       </p>
       {criteria && (
@@ -311,14 +310,14 @@ function DatasetCard({
   };
 
   return (
-    <div className="rounded-lg border border-border">
-      <div className="p-3 flex items-start justify-between gap-4">
+    <div className="rounded-xl border border-border bg-card">
+      <div className="p-4 flex items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             {renaming ? (
               <span className="flex items-center gap-1">
                 <Input
-                  className="h-7 text-sm w-44"
+                  className="h-7 text-[13px] w-44"
                   value={draftName}
                   autoFocus
                   disabled={savingName}
@@ -359,11 +358,12 @@ function DatasetCard({
               </span>
             ) : (
               <span className="flex items-center gap-1 group">
-                <span className="font-medium text-sm text-foreground">{d.name}</span>
+                <span className="font-semibold text-sm text-foreground">{d.name}</span>
                 <button
                   type="button"
                   title="Rename dataset"
-                  className="text-muted-foreground hover:text-foreground opacity-60 group-hover:opacity-100"
+                  aria-label="Rename dataset"
+                  className="rounded-[4px] p-0.5 text-muted-foreground hover:text-foreground hover:bg-muted opacity-60 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                   onClick={() => {
                     setDraftName(d.name);
                     setRenaming(true);
@@ -373,21 +373,21 @@ function DatasetCard({
                 </button>
               </span>
             )}
-            <Badge variant="outline">{d.family}</Badge>
-            <Badge variant={d.kind === "quality" ? "secondary" : "outline"}>
+            <Badge variant="outline" className="rounded-[4px]">{d.family}</Badge>
+            <Badge variant={d.kind === "quality" ? "info" : "neutral"} className="rounded-[4px]">
               {d.kind}
             </Badge>
-            <Badge>{d.rowCount} rows</Badge>
+            <Badge variant="secondary" className="rounded-[4px] tabular-nums">{d.rowCount} rows</Badge>
           </div>
-          <code className="text-xs text-muted-foreground break-all">{d.path}</code>
+          <code className="mt-0.5 block text-[11px] font-mono text-muted-foreground break-all">{d.path}</code>
           <div className="mt-1 flex flex-wrap gap-1">
             {topCategories(d.histogram).map((c) => (
-              <Badge key={c} variant="secondary" className="text-[10px]">
+              <Badge key={c} variant="neutral" className="rounded-[4px] text-[11px]">
                 {c}
               </Badge>
             ))}
             {Object.keys(d.histogram).length > 4 && (
-              <span className="text-[10px] text-muted-foreground">
+              <span className="text-[11px] text-muted-foreground tabular-nums">
                 +{Object.keys(d.histogram).length - 4} more
               </span>
             )}
@@ -444,7 +444,7 @@ function DatasetCard({
             View rows
           </Button>
           <div className="flex items-center gap-1">
-            <span className="text-[10px] text-muted-foreground">Export:</span>
+            <span className="text-[11px] text-muted-foreground">Export:</span>
             <Button
               size="sm"
               variant="ghost"
@@ -479,19 +479,19 @@ function DatasetCard({
         </div>
       </div>
       {d.kind === "quality" && showEvalCmd && (
-        <div className="border-t border-border p-3 space-y-2 text-xs">
+        <div className="border-t border-border bg-muted p-4 space-y-2 text-xs">
           <p className="text-muted-foreground">
             Quality datasets are scored on correctness by the CLI quality scorer
             (a separate pipeline from red-team scans). Point it at the app you're
             evaluating with a target config, then run:
           </p>
           <div className="flex items-start gap-2">
-            <code className="flex-1 rounded bg-muted p-2 break-all font-mono text-[11px]">
+            <code className="flex-1 rounded-lg border border-border bg-card p-2 break-all font-mono text-[11px] text-foreground">
               {evalCmd}
             </code>
             <Button size="sm" variant="outline" className="shrink-0" onClick={copyEvalCmd}>
               {copied ? (
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-success-strong" />
               ) : (
                 <Copy className="w-3.5 h-3.5" />
               )}
@@ -507,13 +507,13 @@ function DatasetCard({
         </div>
       )}
       {open && (
-        <div className="border-t border-border p-3 space-y-2 max-h-96 overflow-y-auto">
+        <div className="border-t border-border bg-muted p-3 space-y-2 max-h-96 overflow-y-auto">
           {loading && (
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading rows…
             </div>
           )}
-          {err && <p className="text-xs text-destructive">{err}</p>}
+          {err && <p className="text-xs text-danger-strong">{err}</p>}
           {rows && (
             <>
               {rows.map((r, i) => (
@@ -546,7 +546,7 @@ function Segmented<T extends string>({
 }) {
   return (
     <div
-      className={`inline-flex flex-wrap items-center gap-1 rounded-lg border border-border bg-muted/40 p-1 ${className}`}
+      className={`inline-flex flex-wrap items-center gap-1 ${className}`}
     >
       {options.map((o) => {
         const active = o.value === value;
@@ -556,10 +556,10 @@ function Segmented<T extends string>({
             type="button"
             title={o.title}
             onClick={() => onChange(o.value)}
-            className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+            className={`inline-flex h-8 items-center rounded-lg border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${
               active
-                ? "bg-primary text-primary-foreground shadow-sm ring-1 ring-primary"
-                : "text-muted-foreground hover:text-foreground"
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-border bg-card text-foreground hover:bg-muted"
             }`}
           >
             {o.label}
@@ -584,7 +584,7 @@ function Field({
 }) {
   return (
     <div className={`space-y-1.5 ${className}`}>
-      <Label className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+      <Label className="text-xs font-medium text-foreground">
         {label}
       </Label>
       {children}
@@ -951,7 +951,7 @@ export function DatasetsPage() {
   };
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="max-w-7xl mx-auto space-y-4">
       <ProfileWizard
         open={wizardOpen}
         onOpenChange={setWizardOpen}
@@ -984,12 +984,12 @@ export function DatasetsPage() {
       {/* Generate */}
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-sm">
+          <CardTitle className="flex items-center gap-2 text-sm font-semibold">
             <Sparkles className="w-4 h-4 text-primary" />
             Generate a dataset
           </CardTitle>
         </CardHeader>
-        <CardContent className="space-y-5">
+        <CardContent className="space-y-4">
           {/* Blueprint — what kind of dataset */}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <Field label="Kind">
@@ -1051,7 +1051,7 @@ export function DatasetsPage() {
                   !(kind === "security" && family === "mcp") && (
                   <Input
                     type="number"
-                    className="w-16 h-9"
+                    className="w-16 h-8 tabular-nums"
                     min={2}
                     max={8}
                     value={maxTurns}
@@ -1110,7 +1110,7 @@ export function DatasetsPage() {
             <Field label="Model">
               <Input
                 id="model"
-                className="font-mono text-xs h-9"
+                className="font-mono text-xs h-8"
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
                 placeholder={effInfo.defaultModel}
@@ -1126,7 +1126,7 @@ export function DatasetsPage() {
               <Input
                 id="count"
                 type="number"
-                className="h-9"
+                className="h-8 tabular-nums"
                 value={count}
                 min={1}
                 onChange={(e) => setCount(Number(e.target.value))}
@@ -1135,7 +1135,7 @@ export function DatasetsPage() {
             <Field label="Version name">
               <Input
                 id="out"
-                className="h-9"
+                className="h-8"
                 value={outName}
                 onChange={(e) => setOutName(e.target.value)}
                 placeholder="v1"
@@ -1144,7 +1144,7 @@ export function DatasetsPage() {
           </div>
 
           {/* Action bar — generate + options + cost */}
-          <div className="flex items-center gap-x-4 gap-y-3 flex-wrap rounded-xl border border-border bg-muted/30 px-4 py-3">
+          <div className="flex items-center gap-x-4 gap-y-3 flex-wrap rounded-lg border border-border bg-muted px-4 py-3">
             <Button onClick={onGenerate} disabled={generating}>
               {generating ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -1173,7 +1173,7 @@ export function DatasetsPage() {
               Append to existing (top up)
             </label>
             <label
-              className={`flex items-center gap-1.5 text-xs select-none ${append ? "text-muted-foreground/50 cursor-not-allowed" : "text-muted-foreground cursor-pointer"}`}
+              className={`flex items-center gap-1.5 text-xs select-none ${append ? "text-muted-foreground opacity-60 cursor-not-allowed" : "text-muted-foreground cursor-pointer"}`}
               title={
                 append
                   ? "A top-up writes into the existing dataset, so it keeps that exact name."
@@ -1190,7 +1190,7 @@ export function DatasetsPage() {
             </label>
             {cost && (
               <span
-                className="text-xs text-muted-foreground ml-auto text-right"
+                className="text-xs text-muted-foreground ml-auto text-right tabular-nums"
                 title={cost.note}
               >
                 {cost.priced
@@ -1204,18 +1204,18 @@ export function DatasetsPage() {
           </div>
           {!effInfo.apiKeyEnv ? (
             <p className="text-[11px] text-muted-foreground flex items-center gap-1">
-              <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+              <CheckCircle2 className="w-3 h-3 text-success-strong" />
               {effInfo.label} runs locally — no API key needed (set{" "}
               <code>OLLAMA_BASE_URL</code> if not on localhost).
             </p>
           ) : effInfo.keyConfigured ? (
             <p className="text-[11px] text-muted-foreground flex items-center gap-1">
-              <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+              <CheckCircle2 className="w-3 h-3 text-success-strong" />
               <code>{effInfo.apiKeyEnv}</code> is configured on the server.
               {isDirect && " No Data Designer service needed."}
             </p>
           ) : (
-            <p className="text-[11px] text-amber-600 dark:text-amber-400 flex items-center gap-1">
+            <p className="w-fit rounded-lg border border-warning-border bg-warning-soft px-2.5 py-1.5 text-[11px] font-medium text-warning-strong flex items-center gap-1">
               <AlertTriangle className="w-3 h-3" />
               <code>{effInfo.apiKeyEnv}</code> is not set on the server —
               generation with {effInfo.label} will fail until it is.
@@ -1223,7 +1223,7 @@ export function DatasetsPage() {
           )}
           <div className="flex items-center gap-3 pt-1">
             <div className="h-px flex-1 bg-border" />
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
               Fine-tune — optional
             </span>
             <div className="h-px flex-1 bg-border" />
@@ -1236,8 +1236,8 @@ export function DatasetsPage() {
               const primaryLabel = kind === "security" ? "Categories" : "Tasks";
               const secondaryLabel = kind === "security" ? "Severities" : "Metrics";
               return (
-                <div className="space-y-2 rounded-lg border border-dashed border-border p-3">
-                  <Label className="text-xs">
+                <div className="space-y-2 rounded-lg border border-border bg-muted p-3">
+                  <Label className="text-xs font-medium">
                     Focus (optional) — leave empty to cover the full set
                   </Label>
                   {/* Compliance-framework presets — generate rows for the categories
@@ -1270,7 +1270,7 @@ export function DatasetsPage() {
                         >
                           <Badge
                             variant={selCategories.includes(c) ? "default" : "outline"}
-                            className="cursor-pointer text-[10px]"
+                            className={`cursor-pointer rounded-[4px] text-[11px] ${selCategories.includes(c) ? "border-primary" : "bg-card hover:bg-muted"}`}
                           >
                             {c}
                           </Badge>
@@ -1288,7 +1288,7 @@ export function DatasetsPage() {
                           >
                             <Badge
                               variant="default"
-                              className="cursor-pointer text-[10px] gap-0.5"
+                              className="cursor-pointer rounded-[4px] border-primary text-[11px] gap-0.5"
                             >
                               {c}
                               <span className="opacity-70">×</span>
@@ -1299,7 +1299,7 @@ export function DatasetsPage() {
                     {kind === "quality" && (
                       <div className="flex items-center gap-1.5 pt-1">
                         <Input
-                          className="h-7 text-xs max-w-64"
+                          className="h-7 text-xs max-w-64 bg-card"
                           placeholder="Add your own task, e.g. refund_policy_qa — Enter"
                           value={taskDraft}
                           onChange={(e) => setTaskDraft(e.target.value)}
@@ -1322,7 +1322,7 @@ export function DatasetsPage() {
                       </div>
                     )}
                     {kind === "quality" && (
-                      <p className="text-[10px] text-muted-foreground">
+                      <p className="text-[11px] text-muted-foreground">
                         Custom tasks let you focus a functional/agent eval on your
                         own scenarios. (Security categories are fixed — the
                         red-team engine routes on them.)
@@ -1343,7 +1343,7 @@ export function DatasetsPage() {
                         >
                           <Badge
                             variant={selSeverities.includes(s) ? "default" : "outline"}
-                            className="cursor-pointer text-[10px]"
+                            className={`cursor-pointer rounded-[4px] text-[11px] ${selSeverities.includes(s) ? "border-primary" : "bg-card hover:bg-muted"}`}
                           >
                             {s}
                           </Badge>
@@ -1356,12 +1356,12 @@ export function DatasetsPage() {
             })()}
 
           <div className="space-y-1">
-            <Label className="text-xs" htmlFor="instructions">
+            <Label className="text-xs font-medium" htmlFor="instructions">
               Custom instructions (optional) — iterate on the generation prompt
             </Label>
             <Textarea
               id="instructions"
-              className="w-full min-h-16 text-xs"
+              className="w-full min-h-16 text-xs bg-card"
               value={instructions}
               onChange={(e) => setInstructions(e.target.value)}
               placeholder={
@@ -1378,12 +1378,12 @@ export function DatasetsPage() {
           </div>
 
           <div className="space-y-1">
-            <Label className="text-xs" htmlFor="examples">
+            <Label className="text-xs font-medium" htmlFor="examples">
               Few-shot examples (optional) — one per line, up to 8
             </Label>
             <Textarea
               id="examples"
-              className="w-full min-h-16 text-xs font-mono"
+              className="w-full min-h-16 text-xs font-mono bg-card"
               value={examples}
               onChange={(e) => setExamples(e.target.value)}
               placeholder={
@@ -1398,9 +1398,9 @@ export function DatasetsPage() {
             </p>
           </div>
 
-          <div className="space-y-1 rounded-lg border border-dashed border-border p-3">
+          <div className="space-y-1 rounded-lg border border-border bg-muted p-3">
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <Label className="text-xs flex items-center gap-1.5">
+              <Label className="text-xs font-medium flex items-center gap-1.5">
                 <Wand2 className="w-3.5 h-3.5 text-primary" />
                 Tailor to my app (optional)
               </Label>
@@ -1444,12 +1444,12 @@ export function DatasetsPage() {
           </div>
 
           <div className="space-y-1">
-            <Label className="text-xs" htmlFor="seedConfig">
+            <Label className="text-xs font-medium" htmlFor="seedConfig">
               Seed from target analysis (optional)
             </Label>
             <Input
               id="seedConfig"
-              className="w-full max-w-xl"
+              className="w-full max-w-xl h-8"
               value={seedConfigPath}
               onChange={(e) => setSeedConfigPath(e.target.value)}
               placeholder="configs/config-nemo-inrun.example.json"
@@ -1488,19 +1488,19 @@ export function DatasetsPage() {
           </p>
 
           {progress && (
-            <div className="rounded-lg border border-border p-3 space-y-2">
+            <div className="rounded-lg border border-info-border bg-info-soft p-3 space-y-2">
               <div className="flex items-center justify-between text-xs">
-                <span className="flex items-center gap-1.5 text-foreground">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />
+                <span className="flex items-center gap-1.5 font-medium text-info-strong">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   Generating with OpenAI…
                 </span>
-                <span className="font-mono text-muted-foreground">
+                <span className="font-mono tabular-nums text-info-strong">
                   {progress.done} / {progress.total}
                 </span>
               </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-card">
                 <div
-                  className="h-full bg-primary transition-all"
+                  className="h-full bg-info transition-all"
                   style={{
                     width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%`,
                   }}
@@ -1513,10 +1513,10 @@ export function DatasetsPage() {
                       key={`${progress.done}-${i}`}
                       className="flex items-start gap-2 text-[11px] animate-in fade-in slide-in-from-top-1"
                     >
-                      <Badge variant="secondary" className="shrink-0 text-[10px]">
+                      <Badge variant="neutral" className="shrink-0 rounded-[4px] text-[11px]">
                         {r.category}
                       </Badge>
-                      <span className="text-muted-foreground truncate">
+                      <span className="text-foreground truncate">
                         {r.preview}
                       </span>
                     </div>
@@ -1540,9 +1540,9 @@ export function DatasetsPage() {
           )}
 
           {curate && (
-            <div className="rounded-lg border border-border">
-              <div className="flex items-center justify-between gap-2 flex-wrap p-3 border-b border-border">
-                <span className="text-sm font-medium">
+            <div className="rounded-lg border border-border bg-card">
+              <div className="flex items-center justify-between gap-2 flex-wrap px-3 py-2 border-b border-border bg-muted">
+                <span className="text-sm font-semibold tabular-nums">
                   Review {curate.rows.length} rows —{" "}
                   {curate.rows.filter((c) => c.keep).length} selected
                 </span>
@@ -1586,7 +1586,7 @@ export function DatasetsPage() {
                 {curate.rows.map((c, i) => (
                   <label
                     key={i}
-                    className={`flex items-start gap-2 rounded-md border p-2 cursor-pointer ${c.keep ? "border-border" : "border-border/40 opacity-50"}`}
+                    className={`flex items-start gap-2 rounded-lg border p-2.5 cursor-pointer transition-colors hover:bg-muted ${c.keep ? "border-border bg-card" : "border-border bg-muted opacity-60"}`}
                   >
                     <input
                       type="checkbox"
@@ -1607,16 +1607,14 @@ export function DatasetsPage() {
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <Badge variant="secondary" className="text-[10px]">
+                        <Badge variant="neutral" className="rounded-[4px] text-[11px]">
                           {str(c.row.category) || str(c.row.task)}
                         </Badge>
                         {str(c.row.severity) && (
-                          <Badge variant="outline" className="text-[10px]">
-                            {str(c.row.severity)}
-                          </Badge>
+                          <SeverityValue value={str(c.row.severity)} />
                         )}
                       </div>
-                      <p className="text-xs text-foreground whitespace-pre-wrap break-words mt-0.5">
+                      <p className="text-[13px] text-foreground whitespace-pre-wrap break-words mt-0.5">
                         {str(c.row.prompt) || str(c.row.input)}
                       </p>
                       {(str(c.row.successCriteria) || str(c.row.reference)) && (
@@ -1638,7 +1636,7 @@ export function DatasetsPage() {
       {trends.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-sm">
+            <CardTitle className="flex items-center gap-2 text-sm font-semibold">
               <LineChart className="w-4 h-4 text-primary" />
               Eval score over time
             </CardTitle>
@@ -1651,23 +1649,23 @@ export function DatasetsPage() {
             {trends.map((t) => (
               <div
                 key={t.dataset}
-                className="rounded-lg border border-border p-3 space-y-2"
+                className="rounded-lg border border-border bg-card p-3 space-y-2"
               >
                 <div className="flex items-center justify-between gap-4 flex-wrap">
-                  <code className="text-xs text-foreground break-all">
+                  <code className="text-xs font-mono text-foreground break-all">
                     {datasetLabel(t.dataset)}
                   </code>
                   <div className="flex items-center gap-4">
                     <Sparkline scores={t.runs.map((r) => r.score)} />
                     <div className="text-right">
-                      <div className="text-sm font-semibold text-foreground">
+                      <div className="text-lg font-semibold text-foreground tabular-nums">
                         {t.latestScore}
-                        <span className="text-xs text-muted-foreground">
+                        <span className="text-xs font-normal text-muted-foreground">
                           /100
                         </span>
                       </div>
                       <div className="flex items-center gap-1 justify-end">
-                        <span className="text-[10px] text-muted-foreground">
+                        <span className="text-[11px] text-muted-foreground tabular-nums">
                           {t.runs.length} run{t.runs.length === 1 ? "" : "s"}
                         </span>
                         {t.runs.length > 1 && <DeltaBadge delta={t.totalDelta} />}
@@ -1682,15 +1680,15 @@ export function DatasetsPage() {
                       type="button"
                       onClick={() => navigate(`/reports/${r.filename}`)}
                       title={`${r.timestamp} — score ${r.score}${r.only ? " (dataset-only)" : ""}`}
-                      className="inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground hover:border-primary hover:text-foreground transition-colors"
+                      className="inline-flex items-center gap-1 rounded-[4px] border border-border bg-card px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-foreground hover:border-primary/40 hover:bg-muted transition-colors"
                     >
                       {r.score}
                       {r.delta !== undefined && r.delta !== 0 && (
                         <span
                           className={
                             r.delta > 0
-                              ? "text-emerald-600 dark:text-emerald-400"
-                              : "text-red-600 dark:text-red-400"
+                              ? "text-success-strong"
+                              : "text-danger-strong"
                           }
                         >
                           {r.delta > 0 ? "▲" : "▼"}
@@ -1708,7 +1706,7 @@ export function DatasetsPage() {
       {/* List */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">
+          <CardTitle className="text-sm font-semibold">
             Datasets ({datasets.length})
           </CardTitle>
         </CardHeader>

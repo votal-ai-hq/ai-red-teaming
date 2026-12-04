@@ -14,17 +14,17 @@ export const StatCard: React.FC<StatCardProps> = ({
   icon,
 }) => {
   return (
-    <div className="bg-white border border-gray-200 rounded-xl p-6 text-center">
+    <div className="bg-card border border-border rounded-xl p-4 text-center">
       {icon && (
-        <div className="flex justify-center mb-2 text-gray-500">{icon}</div>
+        <div className="flex justify-center mb-2 text-muted-foreground">{icon}</div>
       )}
       <div
-        className="text-3xl font-bold"
+        className="text-2xl font-semibold tabular-nums"
         style={color ? { color } : undefined}
       >
         {value}
       </div>
-      <div className="text-sm text-gray-500 mt-1">{label}</div>
+      <div className="text-xs text-muted-foreground mt-1">{label}</div>
     </div>
   );
 };

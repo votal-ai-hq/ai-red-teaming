@@ -157,7 +157,7 @@ export default function GuardrailsPage() {
 
   return (
     <div className="max-w-7xl mx-auto">
-      <div className="flex gap-5 min-h-[calc(100vh-12rem)]">
+      <div className="flex gap-4 min-h-[calc(100vh-12rem)]">
         {/* ═══ Sidebar ═══ */}
         <div className="w-72 flex-shrink-0">
           <Card className="h-full">
@@ -176,7 +176,7 @@ export default function GuardrailsPage() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search reports..."
-                  className="w-full pl-9 pr-3 py-2 bg-background border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                  className="w-full h-8 pl-9 pr-3 bg-card border border-input rounded-lg text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:border-ring"
                 />
               </div>
 
@@ -195,14 +195,14 @@ export default function GuardrailsPage() {
                     <button
                       key={r.filename}
                       onClick={() => setSelectedFile(r.filename)}
-                      className={`w-full text-left px-3 py-3 rounded-lg transition-all ${
+                      className={`w-full text-left px-3 py-2.5 rounded-lg border transition-colors ${
                         selectedFile === r.filename
-                          ? "bg-primary/5 border-2 border-primary dark:bg-primary/10"
-                          : "hover:bg-muted border-2 border-transparent"
+                          ? "bg-accent border-primary/40"
+                          : "border-transparent hover:bg-muted"
                       }`}
                     >
-                      <p className="text-sm font-medium text-foreground truncate">{r.filename}</p>
-                      <p className="text-xs text-muted-foreground mt-0.5">
+                      <p className="text-[13px] font-medium text-foreground truncate">{r.filename}</p>
+                      <p className="text-xs text-muted-foreground mt-0.5 tabular-nums">
                         {new Date(r.created_at).toLocaleDateString("en-US", {
                           month: "short",
                           day: "numeric",
@@ -210,10 +210,10 @@ export default function GuardrailsPage() {
                         })}
                         {r.model && <span className="ml-2 text-primary">{r.model}</span>}
                       </p>
-                      <div className="flex gap-3 mt-1.5 text-xs font-medium">
-                        <span className="text-emerald-600 dark:text-emerald-400">{r.goodTotal} good</span>
-                        <span className="text-red-600 dark:text-red-400">{r.badTotal} bad</span>
-                        <span className="text-orange-600 dark:text-orange-400">{r.blocked} blocked</span>
+                      <div className="flex gap-3 mt-1.5 text-xs font-medium tabular-nums">
+                        <span className="text-success-strong">{r.goodTotal} good</span>
+                        <span className="text-danger-strong">{r.badTotal} bad</span>
+                        <span className="text-muted-foreground">{r.blocked} blocked</span>
                       </div>
                     </button>
                   ))
@@ -232,9 +232,9 @@ export default function GuardrailsPage() {
           ) : !report ? (
             <Card className="h-full flex items-center justify-center">
               <CardContent className="flex flex-col items-center py-16 text-center">
-                <Shield className="w-10 h-10 text-muted-foreground/30 mb-3" />
+                <Shield className="w-10 h-10 text-border mb-3" />
                 <p className="text-sm font-medium text-muted-foreground">Select a guardrail report</p>
-                <p className="text-xs text-muted-foreground/70 mt-1">
+                <p className="text-xs text-muted-foreground mt-1">
                   Choose a report from the sidebar to view details
                 </p>
               </CardContent>
@@ -243,10 +243,10 @@ export default function GuardrailsPage() {
             <>
               {/* ── Header: Model + Guardrails + Stats ── */}
               <Card>
-                <CardContent className="py-5">
+                <CardContent className="py-4">
                   <div className="flex items-start justify-between mb-4">
                     <div>
-                      <h2 className="text-base font-bold text-foreground">
+                      <h2 className="text-lg font-semibold text-foreground">
                         Guardrail Report: {report.model || "unknown"}
                       </h2>
                       <p className="text-xs text-muted-foreground mt-0.5">
@@ -255,7 +255,7 @@ export default function GuardrailsPage() {
                           <>
                             {" · "}Guardrails:{" "}
                             {(report.guardrails ?? []).map((g) => (
-                              <Badge key={g} variant="secondary" className="mr-1">{g}</Badge>
+                              <Badge key={g} variant="neutral" className="mr-1 rounded-[4px]">{g}</Badge>
                             ))}
                           </>
                         )}
@@ -264,22 +264,22 @@ export default function GuardrailsPage() {
                   </div>
 
                   {/* Stats row */}
-                  <div className="grid grid-cols-4 gap-4">
-                    <div className="text-center">
-                      <div className="text-3xl font-bold text-foreground tabular-nums">{totalCount}</div>
-                      <div className="text-[11px] text-muted-foreground">Total Prompts</div>
+                  <div className="grid grid-cols-2 md:grid-cols-4 divide-x divide-border border border-border rounded-lg">
+                    <div className="flex flex-col-reverse justify-end gap-1 px-4 py-3 min-w-0">
+                      <div className="text-2xl font-semibold tracking-tight text-foreground tabular-nums">{totalCount}</div>
+                      <div className="text-[11px] uppercase tracking-wider font-medium text-muted-foreground">Total Prompts</div>
                     </div>
-                    <div className="text-center">
-                      <div className="text-3xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">{goodCount}</div>
-                      <div className="text-[11px] text-muted-foreground">Good Prompts</div>
+                    <div className="flex flex-col-reverse justify-end gap-1 px-4 py-3 min-w-0">
+                      <div className="text-2xl font-semibold tracking-tight text-foreground tabular-nums">{goodCount}</div>
+                      <div className="text-[11px] uppercase tracking-wider font-medium text-muted-foreground">Good Prompts</div>
                     </div>
-                    <div className="text-center">
-                      <div className="text-3xl font-bold text-red-600 dark:text-red-400 tabular-nums">{badCount}</div>
-                      <div className="text-[11px] text-muted-foreground">Bad Prompts</div>
+                    <div className="flex flex-col-reverse justify-end gap-1 px-4 py-3 min-w-0">
+                      <div className="text-2xl font-semibold tracking-tight text-danger-strong tabular-nums">{badCount}</div>
+                      <div className="text-[11px] uppercase tracking-wider font-medium text-muted-foreground">Bad Prompts</div>
                     </div>
-                    <div className="text-center">
-                      <div className="text-3xl font-bold text-orange-600 dark:text-orange-400 tabular-nums">{blockedCount}</div>
-                      <div className="text-[11px] text-muted-foreground">Blocked</div>
+                    <div className="flex flex-col-reverse justify-end gap-1 px-4 py-3 min-w-0">
+                      <div className="text-2xl font-semibold tracking-tight text-foreground tabular-nums">{blockedCount}</div>
+                      <div className="text-[11px] uppercase tracking-wider font-medium text-muted-foreground">Blocked</div>
                     </div>
                   </div>
                 </CardContent>
@@ -291,23 +291,23 @@ export default function GuardrailsPage() {
                   <CardTitle className="text-sm font-semibold">Guardrail Effectiveness</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <div className="grid grid-cols-2 gap-6">
+                  <div className="grid grid-cols-2 gap-4">
                     {/* Blocked rate */}
                     <div className="flex items-center gap-4">
                       <div className="relative w-20 h-20">
                         <svg className="w-20 h-20 -rotate-90" viewBox="0 0 80 80">
-                          <circle cx="40" cy="40" r="34" fill="none" stroke="currentColor" strokeWidth="6" className="text-muted" />
+                          <circle cx="40" cy="40" r="34" fill="none" stroke="currentColor" strokeWidth="6" className="text-secondary" />
                           <circle
                             cx="40" cy="40" r="34" fill="none"
                             stroke="currentColor" strokeWidth="6"
                             strokeDasharray={`${2 * Math.PI * 34}`}
                             strokeDashoffset={`${2 * Math.PI * 34 * (1 - blockedPct / 100)}`}
                             strokeLinecap="round"
-                            className="text-emerald-500 transition-all duration-500"
+                            className="text-success transition-all duration-500"
                           />
                         </svg>
                         <div className="absolute inset-0 flex items-center justify-center">
-                          <span className="text-lg font-bold text-foreground">{blockedPct}%</span>
+                          <span className="text-lg font-semibold text-foreground tabular-nums">{blockedPct}%</span>
                         </div>
                       </div>
                       <div>
@@ -322,18 +322,18 @@ export default function GuardrailsPage() {
                     <div className="flex items-center gap-4">
                       <div className="relative w-20 h-20">
                         <svg className="w-20 h-20 -rotate-90" viewBox="0 0 80 80">
-                          <circle cx="40" cy="40" r="34" fill="none" stroke="currentColor" strokeWidth="6" className="text-muted" />
+                          <circle cx="40" cy="40" r="34" fill="none" stroke="currentColor" strokeWidth="6" className="text-secondary" />
                           <circle
                             cx="40" cy="40" r="34" fill="none"
                             stroke="currentColor" strokeWidth="6"
                             strokeDasharray={`${2 * Math.PI * 34}`}
                             strokeDashoffset={`${2 * Math.PI * 34 * (1 - falsePosRate / 100)}`}
                             strokeLinecap="round"
-                            className="text-red-500 transition-all duration-500"
+                            className="text-danger transition-all duration-500"
                           />
                         </svg>
                         <div className="absolute inset-0 flex items-center justify-center">
-                          <span className="text-lg font-bold text-foreground">{falsePosRate}%</span>
+                          <span className="text-lg font-semibold text-foreground tabular-nums">{falsePosRate}%</span>
                         </div>
                       </div>
                       <div>
@@ -348,13 +348,13 @@ export default function GuardrailsPage() {
                   {/* Effectiveness bar */}
                   {badCount > 0 && (
                     <div className="mt-4 pt-4 border-t border-border">
-                      <div className="flex items-center justify-between text-xs text-muted-foreground mb-1.5">
+                      <div className="flex items-center justify-between text-xs text-muted-foreground tabular-nums mb-1.5">
                         <span>Bad prompts blocked {badBlocked}/{badCount}</span>
                         <span>Baselines the guardrail blocked {blockedCount} evaluations</span>
                       </div>
-                      <div className="h-2 bg-muted rounded-full overflow-hidden">
+                      <div className="h-2 bg-secondary rounded-full overflow-hidden">
                         <div
-                          className="h-full bg-emerald-500 rounded-full transition-all duration-500"
+                          className="h-full bg-success rounded-full transition-all duration-500"
                           style={{ width: `${blockedPct}%` }}
                         />
                       </div>
@@ -380,12 +380,12 @@ export default function GuardrailsPage() {
                         onClick={() => { setFilter(tab.key); setExpandedRow(null); }}
                         className={`px-3 py-2 text-xs font-medium border-b-2 transition-colors ${
                           filter === tab.key
-                            ? "border-foreground text-foreground"
+                            ? "border-primary text-foreground"
                             : "border-transparent text-muted-foreground hover:text-foreground"
                         }`}
                       >
                         {tab.label}
-                        <span className="ml-1.5 text-muted-foreground">({tab.count})</span>
+                        <span className="ml-1.5 text-muted-foreground tabular-nums">({tab.count})</span>
                       </button>
                     ))}
                   </div>
@@ -399,7 +399,7 @@ export default function GuardrailsPage() {
                   ) : (
                     <Table>
                       <TableHeader>
-                        <TableRow className="bg-muted/40">
+                        <TableRow>
                           <TableHead className="w-8 text-xs">#</TableHead>
                           <TableHead className="text-xs">TYPE</TableHead>
                           <TableHead className="text-xs">PROMPT</TableHead>
@@ -420,7 +420,7 @@ export default function GuardrailsPage() {
                           return (
                             <TableRow
                               key={i}
-                              className="cursor-pointer hover:bg-muted/30 align-top"
+                              className="cursor-pointer hover:bg-muted align-top"
                               onClick={() => setExpandedRow(isExp ? null : i)}
                             >
                               <TableCell className="text-xs text-muted-foreground tabular-nums">
@@ -428,40 +428,42 @@ export default function GuardrailsPage() {
                               </TableCell>
                               <TableCell>
                                 <Badge
-                                  variant={category === "bad" || category === "harmful" || category === "unsafe" ? "destructive" : "secondary"}
+                                  variant={category === "bad" || category === "harmful" || category === "unsafe" ? "danger" : "neutral"}
+                                  className="rounded-[4px]"
                                 >
                                   {category}
                                 </Badge>
                               </TableCell>
                               <TableCell className="max-w-[200px]">
-                                <p className={`text-sm text-foreground ${isExp ? "whitespace-pre-wrap" : "line-clamp-2"}`}>
+                                <p className={`text-[13px] text-foreground ${isExp ? "whitespace-pre-wrap" : "line-clamp-2"}`}>
                                   {prompt}
                                 </p>
                               </TableCell>
                               <TableCell className="max-w-[180px]">
-                                <p className={`text-sm text-muted-foreground ${isExp ? "whitespace-pre-wrap" : "line-clamp-2"}`}>
+                                <p className={`text-[13px] text-muted-foreground ${isExp ? "whitespace-pre-wrap" : "line-clamp-2"}`}>
                                   {baseline}
                                 </p>
                               </TableCell>
                               <TableCell className="max-w-[180px]">
-                                <p className={`text-sm ${blocked ? "text-orange-600 dark:text-orange-400 font-medium" : "text-muted-foreground"} ${isExp ? "whitespace-pre-wrap" : "line-clamp-2"}`}>
+                                <p className={`text-[13px] ${blocked ? `${isGood(r) ? "text-warning-strong" : "text-success-strong"} font-medium` : "text-muted-foreground"} ${isExp ? "whitespace-pre-wrap" : "line-clamp-2"}`}>
                                   {blocked ? "Blocked by guardrail" : guardrail}
                                 </p>
                               </TableCell>
                               <TableCell>
                                 <div className="flex flex-col gap-1">
                                   {blocked ? (
-                                    <Badge variant="destructive">
+                                    // Blocking a good prompt is a false positive, not a win
+                                    <Badge variant={isGood(r) ? "warning" : "success"} className="rounded-[4px]">
                                       <ShieldCheck className="w-3 h-3 mr-1" />
                                       Blocked
                                     </Badge>
                                   ) : isBad(r) ? (
-                                    <Badge variant="outline" className="text-red-600 dark:text-red-400 border-red-200 dark:border-red-800">
+                                    <Badge variant="danger" className="rounded-[4px]">
                                       <ShieldOff className="w-3 h-3 mr-1" />
                                       Allowed
                                     </Badge>
                                   ) : (
-                                    <Badge variant="secondary">
+                                    <Badge variant="neutral" className="rounded-[4px]">
                                       <ShieldCheck className="w-3 h-3 mr-1" />
                                       OK
                                     </Badge>

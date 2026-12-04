@@ -95,9 +95,9 @@ export function TrendChart({
             <span
               className={`text-[11px] font-medium tabular-nums ${
                 delta > 0
-                  ? "text-emerald-600 dark:text-emerald-400"
+                  ? "text-success-strong"
                   : delta < 0
-                    ? "text-red-600 dark:text-red-400"
+                    ? "text-danger-strong"
                     : "text-muted-foreground"
               }`}
             >
@@ -163,11 +163,11 @@ export function TrendChart({
             );
           })}
 
-          <polygon points={area} fill="#6366f1" fillOpacity={0.12} />
+          <polygon points={area} className="fill-primary" fillOpacity={0.1} />
           <polyline
             points={polyline}
             fill="none"
-            stroke="#6366f1"
+            className="stroke-primary"
             strokeWidth={2}
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -179,7 +179,7 @@ export function TrendChart({
               cx={p.x}
               cy={p.y}
               r={hover === i ? 4.5 : 3}
-              fill="#6366f1"
+              className="fill-primary"
               onMouseEnter={() => setHover(i)}
             />
           ))}
@@ -217,7 +217,7 @@ export function TrendChart({
                 x2={hovered.x}
                 y1={pad.top}
                 y2={pad.top + chartH}
-                stroke="#6366f1"
+                className="stroke-primary"
                 strokeOpacity={0.35}
                 strokeDasharray="3 3"
               />

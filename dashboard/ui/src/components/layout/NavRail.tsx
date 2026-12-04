@@ -64,24 +64,24 @@ export function NavRail() {
 
   return (
     <aside
-      className={`flex flex-col shrink-0 border-r border-sidebar-border bg-sidebar transition-[width] duration-200 ${
+      className={`flex flex-col shrink-0 border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-200 ${
         navCollapsed ? "w-16" : "w-[224px]"
       }`}
     >
       {/* Brand */}
       <div
-        className="flex items-center gap-2.5 h-14 px-4 border-b border-sidebar-border cursor-pointer shrink-0 overflow-hidden"
+        className="flex items-center gap-2.5 h-12 px-4 border-b border-sidebar-border cursor-pointer shrink-0 overflow-hidden"
         onClick={() => navigate("/dashboard")}
       >
-        <div className="w-8 h-8 shrink-0 rounded-lg bg-primary flex items-center justify-center shadow-sm">
+        <div className="w-7 h-7 shrink-0 rounded-lg bg-primary flex items-center justify-center ring-1 ring-white/15">
           <Shield className="w-4 h-4 text-white" />
         </div>
         {!navCollapsed && (
           <div className="min-w-0">
-            <span className="text-sm font-semibold text-foreground tracking-tight block leading-tight">
+            <span className="text-sm font-semibold text-white tracking-tight block leading-tight">
               Red Team
             </span>
-            <span className="text-[10px] text-muted-foreground uppercase tracking-widest">
+            <span className="text-[10px] text-sidebar-muted uppercase tracking-widest">
               AI Security
             </span>
           </div>
@@ -100,7 +100,7 @@ export function NavRail() {
               (navCollapsed ? (
                 <div className="mx-2 my-2 h-px bg-sidebar-border" />
               ) : (
-                <div className="px-2.5 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.09em] text-muted-foreground/60">
+                <div className="px-2.5 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.09em] text-sidebar-muted">
                   {section.label}
                 </div>
               ))}
@@ -112,17 +112,24 @@ export function NavRail() {
                     key={path}
                     onClick={() => go(path)}
                     title={navCollapsed ? label : undefined}
+                    aria-current={active ? "page" : undefined}
                     className={`flex items-center gap-2.5 w-full rounded-lg transition-colors relative group
-                      ${navCollapsed ? "justify-center px-0 py-2.5" : "px-2.5 py-2"}
+                      ${navCollapsed ? "justify-center px-0 py-2" : "px-2.5 py-1.5"}
                       ${
                         active
                           ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium"
-                          : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                          : "text-sidebar-foreground hover:text-white hover:bg-sidebar-accent/60"
                       }
                     `}
                   >
+                    {active && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute left-0 top-1/2 -translate-y-1/2 h-4 w-[3px] rounded-full bg-sidebar-primary"
+                      />
+                    )}
                     <Icon
-                      className={`w-[17px] h-[17px] shrink-0 ${active ? "text-sidebar-accent-foreground" : ""}`}
+                      className={`w-4 h-4 shrink-0 ${active ? "text-sidebar-primary" : "text-sidebar-muted group-hover:text-white"}`}
                     />
                     {!navCollapsed && (
                       <span className="text-[13px] flex-1 text-left truncate">
@@ -146,7 +153,8 @@ export function NavRail() {
       <div className="border-t border-sidebar-border p-2.5">
         <button
           onClick={toggleNav}
-          className="flex items-center gap-2.5 w-full px-2.5 py-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+          aria-label={navCollapsed ? "Expand navigation" : "Collapse navigation"}
+          className="flex items-center gap-2.5 w-full px-2.5 py-2 rounded-lg text-sidebar-muted hover:text-white hover:bg-sidebar-accent/60 transition-colors"
         >
           {navCollapsed ? (
             <ChevronsRight className="w-4 h-4 mx-auto" />

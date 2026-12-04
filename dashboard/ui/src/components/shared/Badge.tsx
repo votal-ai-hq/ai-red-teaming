@@ -8,18 +8,18 @@ interface BadgeProps {
 }
 
 const variantClasses: Record<BadgeVariant, string> = {
-  critical: 'bg-red-100 text-red-800',
-  high: 'bg-orange-100 text-orange-800',
-  medium: 'bg-yellow-100 text-yellow-800',
-  low: 'bg-blue-100 text-blue-800',
-  success: 'bg-green-100 text-green-800',
-  info: 'bg-gray-100 text-gray-700',
+  critical: 'bg-danger-soft text-danger-strong',
+  high: 'bg-warning-soft text-warning-strong',
+  medium: 'bg-caution-soft text-caution-strong',
+  low: 'bg-info-soft text-info-strong',
+  success: 'bg-success-soft text-success-strong',
+  info: 'bg-secondary text-muted-foreground',
 };
 
 export const Badge: React.FC<BadgeProps> = ({ variant, children }) => {
   return (
     <span
-      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${variantClasses[variant]}`}
+      className={`inline-flex items-center px-2.5 py-0.5 rounded-[4px] text-xs font-semibold ${variantClasses[variant]}`}
     >
       {children}
     </span>

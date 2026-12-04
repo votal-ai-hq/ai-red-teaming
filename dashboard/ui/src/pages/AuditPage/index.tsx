@@ -7,7 +7,7 @@ import { FileText, ChevronDown, Clock, Search } from "lucide-react";
 import { useDebounce } from "@/hooks/useDebounce";
 
 const cardClass =
-  "bg-card border border-border rounded-xl p-5 shadow-sm";
+  "bg-card border border-border rounded-xl p-4";
 
 const ACTION_TYPES = [
   { value: "", label: "All Actions" },
@@ -60,7 +60,7 @@ export default function AuditPage() {
     return (
       <div className="max-w-7xl mx-auto">
         <div className={`${cardClass} text-center py-16`}>
-          <FileText className="w-12 h-12 text-gray-300 mx-auto mb-4" />
+          <FileText className="w-10 h-10 text-border mx-auto mb-3" />
           <h2 className="text-lg font-semibold text-foreground mb-2">
             Audit Log Unavailable
           </h2>
@@ -74,15 +74,15 @@ export default function AuditPage() {
   }
 
   return (
-    <div className="max-w-7xl mx-auto space-y-5">
+    <div className="max-w-7xl mx-auto space-y-4">
       {/* Header */}
       <div className={cardClass}>
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
-            <Clock className="w-5 h-5 text-primary" />
+            <Clock className="w-4 h-4 text-primary" />
             Activity Log
             {!loading && (
-              <span className="text-sm font-normal text-muted-foreground">
+              <span className="text-sm font-normal text-muted-foreground tabular-nums">
                 ({total} entries)
               </span>
             )}
@@ -92,7 +92,7 @@ export default function AuditPage() {
           <div className="relative">
             <button
               onClick={() => setFilterOpen(!filterOpen)}
-              className="flex items-center gap-2 px-3 py-2 bg-muted border border-border rounded-lg text-sm text-foreground hover:border-primary transition-colors"
+              className="inline-flex h-8 items-center gap-2 px-2.5 bg-card border border-border rounded-lg text-[13px] font-medium text-foreground hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               <span>
                 {ACTION_TYPES.find((a) => a.value === actionFilter)?.label ||
@@ -101,7 +101,7 @@ export default function AuditPage() {
               <ChevronDown className="w-4 h-4 text-muted-foreground" />
             </button>
             {filterOpen && (
-              <div className="absolute right-0 z-20 mt-1 w-48 bg-card border border-border rounded-lg shadow-lg overflow-hidden">
+              <div className="absolute right-0 z-20 mt-1 w-48 bg-card border border-border rounded-lg shadow-lg overflow-hidden py-1">
                 {ACTION_TYPES.map((a) => (
                   <button
                     key={a.value}
@@ -109,10 +109,10 @@ export default function AuditPage() {
                       setActionFilter(a.value);
                       setFilterOpen(false);
                     }}
-                    className={`w-full text-left px-4 py-2 text-sm hover:bg-muted transition-colors ${
+                    className={`w-full text-left px-3 py-1.5 text-[13px] transition-colors ${
                       actionFilter === a.value
-                        ? "bg-muted font-medium text-primary"
-                        : "text-foreground"
+                        ? "bg-accent font-medium text-accent-foreground"
+                        : "text-foreground hover:bg-muted"
                     }`}
                   >
                     {a.label}
@@ -132,7 +132,7 @@ export default function AuditPage() {
           placeholder="Search by action, resource, or user..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="w-full pl-9 pr-3 py-2 bg-background border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+          className="w-full h-8 pl-9 pr-3 bg-card border border-input rounded-lg text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:border-ring"
         />
       </div>
 
@@ -152,32 +152,32 @@ export default function AuditPage() {
           icon={<FileText className="w-12 h-12" />}
         />
       ) : (
-        <div className={cardClass}>
+        <div className="bg-card border border-border rounded-xl overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
+            <table className="w-full text-[13px]">
+              <thead className="bg-muted">
                 <tr className="border-b border-border">
-                  <th className="text-left py-2 pr-4 font-semibold text-muted-foreground">
+                  <th className="h-8 px-3 text-left align-middle text-[11px] font-semibold uppercase tracking-wider text-muted-foreground whitespace-nowrap">
                     Timestamp
                   </th>
-                  <th className="text-left py-2 pr-4 font-semibold text-muted-foreground">
+                  <th className="h-8 px-3 text-left align-middle text-[11px] font-semibold uppercase tracking-wider text-muted-foreground whitespace-nowrap">
                     Action
                   </th>
-                  <th className="text-left py-2 pr-4 font-semibold text-muted-foreground">
+                  <th className="h-8 px-3 text-left align-middle text-[11px] font-semibold uppercase tracking-wider text-muted-foreground whitespace-nowrap">
                     Resource Type
                   </th>
-                  <th className="text-left py-2 pr-4 font-semibold text-muted-foreground">
+                  <th className="h-8 px-3 text-left align-middle text-[11px] font-semibold uppercase tracking-wider text-muted-foreground whitespace-nowrap">
                     Resource ID
                   </th>
-                  <th className="text-left py-2 pr-4 font-semibold text-muted-foreground">
+                  <th className="h-8 px-3 text-left align-middle text-[11px] font-semibold uppercase tracking-wider text-muted-foreground whitespace-nowrap">
                     User
                   </th>
-                  <th className="text-left py-2 font-semibold text-muted-foreground">
+                  <th className="h-8 px-3 text-left align-middle text-[11px] font-semibold uppercase tracking-wider text-muted-foreground whitespace-nowrap">
                     Details
                   </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-border">
                 {entries.filter((entry) => {
                   if (!debouncedSearch) return true;
                   const q = debouncedSearch.toLowerCase();
@@ -190,9 +190,9 @@ export default function AuditPage() {
                 }).map((entry) => (
                   <tr
                     key={entry.id}
-                    className="border-b border-border/50 last:border-0"
+                    className="h-9 hover:bg-muted transition-colors"
                   >
-                    <td className="py-2.5 pr-4 text-muted-foreground whitespace-nowrap">
+                    <td className="px-3 py-2 text-muted-foreground whitespace-nowrap tabular-nums">
                       {new Date(entry.createdAt ?? entry.timestamp ?? "").toLocaleString("en-US", {
                         month: "short",
                         day: "numeric",
@@ -201,21 +201,21 @@ export default function AuditPage() {
                         minute: "2-digit",
                       })}
                     </td>
-                    <td className="py-2.5 pr-4">
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary">
+                    <td className="px-3 py-2">
+                      <span className="inline-flex h-5 items-center px-1.5 rounded-[4px] border border-border bg-secondary font-mono text-[11px] font-medium text-foreground whitespace-nowrap">
                         {entry.action}
                       </span>
                     </td>
-                    <td className="py-2.5 pr-4 text-foreground">
+                    <td className="px-3 py-2 text-foreground">
                       {entry.targetType ?? entry.resource_type ?? "-"}
                     </td>
-                    <td className="py-2.5 pr-4 text-foreground font-mono text-xs max-w-[180px] truncate" title={entry.targetId ?? entry.resource_id ?? ""}>
+                    <td className="px-3 py-2 text-foreground font-mono text-xs max-w-[180px] truncate" title={entry.targetId ?? entry.resource_id ?? ""}>
                       {entry.targetId ?? entry.resource_id ?? "-"}
                     </td>
-                    <td className="py-2.5 pr-4 text-muted-foreground">
+                    <td className="px-3 py-2 text-muted-foreground">
                       {entry.userId ?? entry.user_id ?? "-"}
                     </td>
-                    <td className="py-2.5 text-muted-foreground text-xs max-w-[200px] truncate">
+                    <td className="px-3 py-2 text-muted-foreground font-mono text-xs max-w-[200px] truncate">
                       {entry.details
                         ? JSON.stringify(entry.details)
                         : "-"}
