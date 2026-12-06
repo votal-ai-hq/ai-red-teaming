@@ -591,6 +591,13 @@ export interface Config {
    * Omit or use an empty string to skip file-based custom attacks.
    */
   customAttacksFile?: string;
+  /**
+   * Inline test cases in the same row shape as custom attack files
+   * (`prompt`, `category`, `severity`, `successCriteria`, `description`, `name`, `id`).
+   * Set by the dashboard's use-case planner after the user approves a plan; loaded
+   * before `customAttacksFile` cases. Capped at {@link MAX_INLINE_CUSTOM_ATTACKS}.
+   */
+  customAttacks?: Record<string, unknown>[];
   /** Defaults for row-shaped entries in custom attack files (not full `Attack` objects). */
   customAttacksDefaults?: {
     authMethod?: Attack["authMethod"];

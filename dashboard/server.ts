@@ -26,6 +26,7 @@ import { cloneCodebaseRepoToDir } from "../lib/clone-codebase-repo.js";
 import { loadConfig } from "../lib/config-loader.js";
 import { loadConfigFromObject } from "../lib/config-loader.js";
 import { discoverMcpSurface } from "../lib/mcp/discovery.js";
+import { planUseCase, type UseCaseInput } from "../lib/use-case-planner.js";
 import { describeTarget } from "../lib/target-adapter.js";
 import { loadEnvFile } from "../lib/env-loader.js";
 import {
@@ -1435,6 +1436,57 @@ const server = createServer(
 
     // POST /api/mcp-discover — connect to an MCP target and list its surface
     // (tools / prompts / resources) so users can verify the connection before scanning.
+    // POST /api/plan — use-case planner: reason about a custom use case and
+    // propose threats + test cases for the user to review before a run.
+    // Talks only to the configured LLM, never to the target.
+    if (url.pathname === "/api/plan" && req.method === "POST") {
+      const clientIp =
+        req.headers["x-forwarded-for"]?.toString().split(",")[0].trim() ||
+        req.socket.remoteAddress ||
+        "unknown";
+      const { allowed, retryAfterSec } = checkApiRateLimit(clientIp, "plan");
+      if (!allowed) {
+        res.writeHead(429, { "Content-Type": "application/json", "Retry-After": String(retryAfterSec) });
+        res.end(JSON.stringify({ error: "Too many requests. Please try again later.", retryAfterSec }));
+        return;
+      }
+      let config: Config;
+      let useCase: UseCaseInput;
+      let opts: { maxThreats?: number; casesPerThreat?: number };
+      try {
+        const body = JSON.parse(await readBody(req));
+        config = loadConfigFromObject(body.config);
+        const u = body.useCase ?? {};
+        const text = (v: unknown) => (typeof v === "string" ? v.slice(0, 4000) : undefined);
+        useCase = {
+          purpose: text(u.purpose) ?? "",
+          users: text(u.users),
+          data: text(u.data),
+          actions: text(u.actions),
+          rules: text(u.rules),
+        };
+        opts = { maxThreats: Number(body.maxThreats) || undefined, casesPerThreat: Number(body.casesPerThreat) || undefined };
+      } catch (err) {
+        res.writeHead(400, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: "Invalid request", detail: formatErrorDetails(err) }));
+        return;
+      }
+      if (!useCase.purpose.trim()) {
+        res.writeHead(400, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: "Describe the use case's purpose first" }));
+        return;
+      }
+      try {
+        const plan = await planUseCase(config, useCase, opts);
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ plan }));
+      } catch (err) {
+        res.writeHead(502, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: "Planning failed", detail: formatErrorDetails(err) }));
+      }
+      return;
+    }
+
     if (url.pathname === "/api/mcp-discover" && req.method === "POST") {
       const clientIp =
         req.headers["x-forwarded-for"]?.toString().split(",")[0].trim() ||

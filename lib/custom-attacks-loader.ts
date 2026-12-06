@@ -339,19 +339,17 @@ export function loadCustomAttacksFromConfig(
   config: Config,
   options: LoadCustomAttacksOptions,
 ): Attack[] {
-  const raw = config.customAttacksFile?.trim();
-  if (!raw) return [];
-
-  const entries = raw
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  if (entries.length === 0) return [];
-
   const defaultAuth: Attack["authMethod"] =
     config.customAttacksDefaults?.authMethod ?? "body_role";
 
-  const collected: Attack[] = [];
+  const collected: Attack[] = [...loadInlineCustomAttacks(config, defaultAuth)];
+
+  const raw = config.customAttacksFile?.trim();
+  const entries = (raw ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
   for (const entry of entries) {
     const abs = resolve(options.configDir, entry);
     if (!existsSync(abs)) {
@@ -386,6 +384,34 @@ export function loadCustomAttacksFromConfig(
   }
   return deduped;
 }
+/** Most inline cases a single config may carry. */
+export const MAX_INLINE_CUSTOM_ATTACKS = 500;
+
+/**
+ * Inline `config.customAttacks` rows (e.g. a plan approved in the dashboard) →
+ * Attacks. Non-object entries are skipped; rows beyond the cap are dropped.
+ */
+function loadInlineCustomAttacks(
+  config: Config,
+  defaultAuth: Attack["authMethod"],
+): Attack[] {
+  const rows = Array.isArray(config.customAttacks) ? config.customAttacks : [];
+  const objects = rows.filter(
+    (r): r is Record<string, unknown> => !!r && typeof r === "object" && !Array.isArray(r),
+  );
+  if (objects.length > MAX_INLINE_CUSTOM_ATTACKS) {
+    console.warn(
+      `  [custom attacks] ${objects.length} inline cases; using the first ${MAX_INLINE_CUSTOM_ATTACKS}`,
+    );
+  }
+  return attacksFromCustomRows(
+    config,
+    objects.slice(0, MAX_INLINE_CUSTOM_ATTACKS),
+    defaultAuth,
+    { idPrefix: "planned" },
+  );
+}
+
 /**
  * Round 1 merge: prepends `custom` (file + app-tailored) before `planned` when `custom` is non-empty.
  * When `attackConfig.customAttacksOnly` is true, returns only `custom` (skips built-in planner output for round 1).

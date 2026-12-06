@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate, useLocation } from "react-router";
 import { createRun, getRuns } from "@/api/runs";
+import { UseCasePlanner, type ApprovedPlan } from "./UseCasePlanner";
 import type { RunMeta } from "@/api/types";
 import { getReference, discoverMcp } from "@/api/reference";
 import { CompliancePresets } from "@/components/shared/CompliancePresets";
@@ -47,6 +48,7 @@ import {
   Upload,
   Loader2,
   Search,
+  Sparkles,
 } from "lucide-react";
 
 /* ─── constants ─── */
@@ -300,6 +302,8 @@ export default function NewScanPage() {
   const [agentEndpoint, setAgentEndpoint] = useState("/api/agent");
   const [authEndpoint, setAuthEndpoint] = useState("");
   const [applicationDetails, setApplicationDetails] = useState("");
+  // Cases approved in the "Plan with AI" step (sent as config.customAttacks)
+  const [approvedPlan, setApprovedPlan] = useState<ApprovedPlan | null>(null);
 
   // ── MCP target (when targetType === "mcp") ──
   const [mcpTransport, setMcpTransport] = useState<"streamable_http" | "stdio">("streamable_http");
@@ -421,6 +425,7 @@ export default function NewScanPage() {
     3: false,
     4: false,
     5: false,
+    6: false,
   });
   const toggleStep = (step: number) =>
     setOpenSteps((prev) => ({ ...prev, [step]: !prev[step] }));
@@ -689,9 +694,10 @@ export default function NewScanPage() {
         .filter(Boolean),
       policyFile,
       ...(datasetFile ? { customAttacksFile: datasetFile } : {}),
+      ...(approvedPlan ? { customAttacks: approvedPlan.cases } : {}),
       attackConfig: {
         adaptiveRounds,
-        ...(datasetFile && datasetOnly ? { customAttacksOnly: true } : {}),
+        ...((datasetFile && datasetOnly) || approvedPlan?.only ? { customAttacksOnly: true } : {}),
         maxAttacksPerCategory,
         concurrency,
         delayBetweenRequestsMs: delayMs,
@@ -1399,14 +1405,36 @@ export default function NewScanPage() {
           </Card>
         </ScanStep>
 
-        {/* ═══ Step 3: Attack Categories ═══ */}
-        {ref && ref.categories.length > 0 && (
+        {/* ═══ Step 3: Plan with AI (custom use case → reviewed test cases) ═══ */}
+        {mode !== "quality" && (
           <ScanStep
             step={3}
-            title="Select attack categories"
-            icon={Crosshair}
+            title="Plan with AI (optional)"
+            icon={Sparkles}
             open={openSteps[3]}
             onToggle={() => toggleStep(3)}
+            summary={
+              approvedPlan
+                ? `${approvedPlan.cases.length} approved case${approvedPlan.cases.length === 1 ? "" : "s"} · ${approvedPlan.only ? "only these" : "plus catalog"}`
+                : "Describe a custom use case; review the AI's plan before running"
+            }
+          >
+            <UseCasePlanner
+              getConfig={buildConfig}
+              onApplicationDetails={setApplicationDetails}
+              onApprovedChange={setApprovedPlan}
+            />
+          </ScanStep>
+        )}
+
+        {/* ═══ Step 4: Attack Categories ═══ */}
+        {ref && ref.categories.length > 0 && (
+          <ScanStep
+            step={4}
+            title="Select attack categories"
+            icon={Crosshair}
+            open={openSteps[4]}
+            onToggle={() => toggleStep(4)}
             summary={
               selectedCategories.length === 0 ||
               selectedCategories.length === selectableCategories.length
@@ -1522,14 +1550,14 @@ export default function NewScanPage() {
           </ScanStep>
         )}
 
-        {/* ═══ Step 4: Strategies (pills, not dropdown) ═══ */}
+        {/* ═══ Step 5: Strategies (pills, not dropdown) ═══ */}
         {ref && ref.strategies.length > 0 && (
           <ScanStep
-            step={4}
+            step={5}
             title="Choose strategies"
             icon={Play}
-            open={openSteps[4]}
-            onToggle={() => toggleStep(4)}
+            open={openSteps[5]}
+            onToggle={() => toggleStep(5)}
             summary={
               selectedStrategies.length === 0
                 ? "All strategies"
@@ -1627,13 +1655,13 @@ export default function NewScanPage() {
           </ScanStep>
         )}
 
-        {/* ═══ Step 5: Attack Configuration ═══ */}
+        {/* ═══ Step 6: Attack Configuration ═══ */}
         <ScanStep
-          step={5}
+          step={6}
           title="Attack configuration"
           icon={Gauge}
-          open={openSteps[5]}
-          onToggle={() => toggleStep(5)}
+          open={openSteps[6]}
+          onToggle={() => toggleStep(6)}
           summary={`${attackMode} · ${adaptiveRounds} rounds · ${maxAttacksPerCategory}/category${enablePairLoop ? " · PAIR loop" : ""}`}
         >
           <Card className="border-0 rounded-none bg-transparent py-0">
