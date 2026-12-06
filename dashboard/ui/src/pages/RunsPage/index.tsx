@@ -25,6 +25,7 @@ import {
   Pencil,
   Check,
   X,
+  Sparkles,
 } from "lucide-react";
 import { useDebounce } from "@/hooks/useDebounce";
 
@@ -254,6 +255,37 @@ export default function RunsPage() {
       }
     },
     [expandedId],
+  );
+
+  // Plan follow-up: open Launch Scan with this run's settings and let the
+  // planner read its findings to propose the next round.
+  const handleFollowUp = useCallback(
+    async (run: RunMeta, e: React.MouseEvent) => {
+      e.stopPropagation();
+      setRerunningIds((prev) => new Set(prev).add(run.runId));
+      try {
+        let detail = runDetails[run.runId];
+        if (!detail?.config) {
+          detail = await getRun(run.runId, 0, true);
+          setRunDetails((prev) => ({ ...prev, [run.runId]: detail }));
+        }
+        const reportFile = detail.reportFile ?? run.reportFile;
+        if (!reportFile) return;
+        const label = run.name || run.targetUrl || "this scan";
+        navigate("/new-scan", {
+          state: { ...(detail.config ? { config: detail.config } : {}), followUp: { reportFile, label } },
+        });
+      } catch {
+        // Leave the user on the list; the button stays available to retry
+      } finally {
+        setRerunningIds((prev) => {
+          const next = new Set(prev);
+          next.delete(run.runId);
+          return next;
+        });
+      }
+    },
+    [runDetails, navigate],
   );
 
   // Edit & Rerun
@@ -487,6 +519,17 @@ export default function RunsPage() {
                         className="h-7 inline-flex items-center text-xs font-medium text-muted-foreground hover:text-danger-strong px-2 rounded-lg hover:bg-danger-soft transition-colors"
                       >
                         Cancel
+                      </button>
+                    )}
+                    {run.status === "done" && run.reportFile && (
+                      <button
+                        onClick={(e) => handleFollowUp(run, e)}
+                        disabled={isRerunning}
+                        title="The AI reads this scan's findings and plans the next round for you to review"
+                        className="h-7 inline-flex items-center gap-1 text-xs font-medium text-primary border border-primary/30 bg-card px-2 rounded-lg hover:bg-accent transition-colors disabled:opacity-50"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Plan follow-up</span>
                       </button>
                     )}
                     <button

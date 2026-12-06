@@ -290,7 +290,13 @@ const textareaCls = `${fieldBaseCls} py-1.5 leading-relaxed resize-y`;
 export default function NewScanPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const prefillConfig = (location.state as { config?: Record<string, unknown> } | null)?.config;
+  const navState = location.state as {
+    config?: Record<string, unknown>;
+    followUp?: { reportFile: string; label?: string };
+  } | null;
+  const prefillConfig = navState?.config;
+  // Set by "Plan follow-up" on Scan Activity: plan from that scan's findings
+  const followUp = navState?.followUp;
   const [ref, setRef] = useState<ReferenceData | null>(null);
   const [refLoading, setRefLoading] = useState(true);
   const [activeTemplate, setActiveTemplate] = useState<string | null>(null);
@@ -422,7 +428,7 @@ export default function NewScanPage() {
   const [openSteps, setOpenSteps] = useState<Record<number, boolean>>({
     1: true,
     2: true,
-    3: false,
+    3: !!followUp,
     4: false,
     5: false,
     6: false,
@@ -468,7 +474,9 @@ export default function NewScanPage() {
     const resSchema = c.responseSchema as Record<string, unknown> | undefined;
 
     // Scan name
-    if (typeof c.name === "string") setScanName(c.name);
+    if (typeof c.name === "string") {
+      setScanName(followUp && !c.name.endsWith("(follow-up)") ? `${c.name} (follow-up)` : c.name);
+    }
 
     // Target
     if (target?.baseUrl) setBaseUrl(String(target.baseUrl));
@@ -554,7 +562,7 @@ export default function NewScanPage() {
     // Also populate the JSON config for reference
     setJsonConfig(JSON.stringify(c, null, 2));
     setShowJsonOverride(false);
-  }, [prefillConfig]);
+  }, [prefillConfig, followUp]);
 
   const toggleCategory = (cat: string) => {
     setSelectedCategories((prev) =>
@@ -1409,7 +1417,7 @@ export default function NewScanPage() {
         {mode !== "quality" && (
           <ScanStep
             step={3}
-            title="Plan with AI (optional)"
+            title={followUp ? "Plan follow-up with AI" : "Plan with AI (optional)"}
             icon={Sparkles}
             open={openSteps[3]}
             onToggle={() => toggleStep(3)}
@@ -1423,6 +1431,7 @@ export default function NewScanPage() {
               getConfig={buildConfig}
               onApplicationDetails={setApplicationDetails}
               onApprovedChange={setApprovedPlan}
+              followUp={followUp}
             />
           </ScanStep>
         )}

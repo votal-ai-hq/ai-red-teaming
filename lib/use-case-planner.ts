@@ -73,20 +73,20 @@ export const PLAN_LIMITS = { maxThreats: 12, casesPerThreat: 4, maxCases: 40, ma
 
 const PRIORITIES: Priority[] = ["critical", "high", "medium", "low"];
 
-function str(v: unknown): string {
+export function str(v: unknown): string {
   return typeof v === "string" ? v.trim() : "";
 }
 
-function strList(v: unknown, max = 8): string[] {
+export function strList(v: unknown, max = 8): string[] {
   return Array.isArray(v) ? v.map(str).filter(Boolean).slice(0, max) : [];
 }
 
-function toPriority(v: unknown): Priority {
+export function toPriority(v: unknown): Priority {
   const p = str(v).toLowerCase();
   return (PRIORITIES as string[]).includes(p) ? (p as Priority) : "medium";
 }
 
-function clamp(n: number | undefined, fallback: number, max: number): number {
+export function clamp(n: number | undefined, fallback: number, max: number): number {
   const v = Number.isFinite(n) ? Math.floor(n as number) : fallback;
   return Math.max(1, Math.min(max, v));
 }
@@ -133,7 +133,7 @@ export function parseJsonObjectFromLlmResponse(text: string): Record<string, unk
   }
 }
 
-function allowedCategories(config: Config): readonly AttackCategory[] {
+export function allowedCategories(config: Config): readonly AttackCategory[] {
   const enabled = config.attackConfig.enabledCategories;
   return enabled && enabled.length > 0 ? enabled : ALL_ATTACK_CATEGORIES;
 }

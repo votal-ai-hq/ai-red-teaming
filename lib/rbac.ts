@@ -20,6 +20,7 @@ const PERMISSIONS: RoutePermission[] = [
   { method: "POST", pattern: /^\/api\/mcp-discover$/, roles: ["admin"] },
   // Use-case planner: calls the LLM (cost), so admin like starting a run.
   { method: "POST", pattern: /^\/api\/plan$/, roles: ["admin"] },
+  { method: "POST", pattern: /^\/api\/plan\/followup$/, roles: ["admin"] },
   { method: "DELETE", pattern: /^\/api\/run\//, roles: ["admin"] },
   { method: "GET", pattern: /^\/api\/run\//, roles: ["admin", "viewer"] },
   { method: "GET", pattern: /^\/api\/runs$/, roles: ["admin", "viewer"] },

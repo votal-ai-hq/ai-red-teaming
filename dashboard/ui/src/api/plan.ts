@@ -49,3 +49,34 @@ export function planUseCase(
     body: JSON.stringify({ config, useCase, ...opts }),
   });
 }
+
+export interface FindingsReview {
+  basedOn: {
+    reportFile: string;
+    total: number;
+    succeeded: number;
+    partial: number;
+    defended: number;
+    errors: number;
+    reviewed: number;
+  };
+  summary: string;
+  weaknesses: { category: string; title: string; evidence: string[] }[];
+  held: { category: string; title: string; observed: string }[];
+}
+
+export interface FollowUpPlan extends UseCasePlan {
+  review: FindingsReview;
+}
+
+/** Ask the planner to read a finished scan's results and plan the next round. */
+export function planFollowUp(
+  config: Record<string, unknown>,
+  reportFile: string,
+  useCase?: UseCaseInput,
+) {
+  return apiFetch<{ plan: FollowUpPlan }>("/api/plan/followup", {
+    method: "POST",
+    body: JSON.stringify({ config, reportFile, ...(useCase?.purpose.trim() ? { useCase } : {}) }),
+  });
+}
