@@ -19,6 +19,8 @@ const ACTION_TYPES = [
   { value: "report.export", label: "Report Export" },
   { value: "compliance.analyze", label: "Compliance Analyze" },
   { value: "risk.analyze", label: "Risk Analyze" },
+  { value: "llm_key.set", label: "LLM Key Set" },
+  { value: "llm_key.delete", label: "LLM Key Removed" },
 ];
 
 export default function AuditPage() {

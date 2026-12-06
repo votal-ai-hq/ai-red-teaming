@@ -15,6 +15,7 @@ const TITLES: Record<string, string> = {
   "/policies": "Policies",
   "/datasets": "Datasets",
   "/evaluations": "Evaluations",
+  "/settings": "Settings",
 };
 
 function getTitle(pathname: string) {

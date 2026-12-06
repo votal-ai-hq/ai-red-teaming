@@ -90,3 +90,29 @@ export function decryptWithTenantKey(
   const tenantKey = decryptTenantKey(tenantKeyEnc);
   return decryptRaw(ciphertext, iv, authTag, tenantKey).toString("utf-8");
 }
+
+/** Whether MASTER_ENCRYPTION_KEY is set to a usable value. */
+export function hasMasterKey(): boolean {
+  return /^[0-9a-fA-F]{64}$/.test(process.env.MASTER_ENCRYPTION_KEY ?? "");
+}
+
+/**
+ * Encrypt a short secret directly under the master key (for stores without a
+ * tenants table, e.g. the single-instance file store). Returns packed hex:
+ * iv (12) + authTag (16) + ciphertext.
+ */
+export function encryptWithMasterKey(plaintext: string): string {
+  const { ciphertext, iv, authTag } = encryptRaw(Buffer.from(plaintext, "utf-8"), getMasterKey());
+  return Buffer.concat([iv, authTag, ciphertext]).toString("hex");
+}
+
+/** Reverse of {@link encryptWithMasterKey}. */
+export function decryptWithMasterKey(packedHex: string): string {
+  const buf = Buffer.from(packedHex, "hex");
+  return decryptRaw(
+    buf.subarray(IV_LEN + TAG_LEN),
+    buf.subarray(0, IV_LEN),
+    buf.subarray(IV_LEN, IV_LEN + TAG_LEN),
+    getMasterKey(),
+  ).toString("utf-8");
+}

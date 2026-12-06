@@ -24,7 +24,9 @@ export type AuditAction =
   | "audit.view"
   | "plan.create"
   | "plan.update"
-  | "plan.delete";
+  | "plan.delete"
+  | "llm_key.set"
+  | "llm_key.delete";
 
 export interface AuditEntry {
   id: string;

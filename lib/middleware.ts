@@ -15,6 +15,7 @@ import { validateApiKey } from "./auth-apikey.js";
 import { validateSimpleSession } from "./auth-simple.js";
 import { checkPermission } from "./rbac.js";
 import { isDbConfigured } from "./db.js";
+import { loadLlmCredentialScope, runWithLlmCredentials } from "./llm-credentials.js";
 import type { Role } from "./rbac.js";
 
 export interface RequestContext {
@@ -135,7 +136,9 @@ async function handleRequest(
 
     // If no DB configured, skip auth unless an explicit auth mode still applies.
     if (!isDbConfigured() && authMode !== "simple") {
-      return handler(req, res, null);
+      // Local instance: its saved LLM keys (Settings), else the server's
+      const scope = await loadLlmCredentialScope("");
+      return runWithLlmCredentials(scope, () => handler(req, res, null));
     }
 
     // Validate token — try multiple auth methods
@@ -187,7 +190,10 @@ async function handleRequest(
       selfSignup: authCtx.selfSignup,
     };
 
-    return handler(req, res, ctx);
+    // LLM calls made while serving this request use the organization's own
+    // provider keys (Settings → LLM provider keys) before the server's
+    const scope = await loadLlmCredentialScope(ctx.tenantId, { selfSignup: ctx.selfSignup });
+    return runWithLlmCredentials(scope, () => handler(req, res, ctx));
   } catch (err) {
     console.error("Middleware error:", err);
     if (!res.headersSent) {

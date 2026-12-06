@@ -12,6 +12,7 @@ import GuardrailsPage from "@/pages/GuardrailsPage";
 import DatasetsPage from "@/pages/DatasetsPage";
 import EvaluationsPage, { EvaluationRunPage } from "@/pages/EvaluationsPage";
 import ScanComparePage from "@/pages/ScanComparePage";
+import SettingsPage from "@/pages/SettingsPage";
 
 export function App() {
   return (
@@ -32,6 +33,7 @@ export function App() {
             <Route path="/datasets" element={<DatasetsPage />} />
             <Route path="/evaluations" element={<EvaluationsPage />} />
             <Route path="/evaluations/:filename" element={<EvaluationRunPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </Route>
         </Routes>

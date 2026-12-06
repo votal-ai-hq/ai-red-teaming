@@ -11,6 +11,7 @@
 import { executeAttack, sleep, withSessionScope, runPreSetup } from "./attack-runner.js";
 import { getLlmProvider } from "./llm-provider.js";
 import type { Config, Attack } from "./types.js";
+import { providerSupportsJsonMode } from "./llm-credentials.js";
 
 export interface DiscoveryIntel {
   /** Tools / capabilities the target revealed or hinted at. */
@@ -471,11 +472,7 @@ Be aggressive — extract EVERY piece of useful information, even if implied or 
 
   try {
     const providerName = config.attackConfig.llmProvider;
-    const useJsonMode =
-      providerName !== "custom" &&
-      providerName !== "together" &&
-      providerName !== "nim" &&
-      providerName !== "huggingface";
+    const useJsonMode = providerSupportsJsonMode(providerName);
     const text = await llm.chat({ phase: "discovery",
       model,
       messages: [

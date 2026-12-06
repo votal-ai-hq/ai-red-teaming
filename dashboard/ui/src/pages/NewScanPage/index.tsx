@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
-import { useNavigate, useLocation } from "react-router";
+import { Link, useNavigate, useLocation } from "react-router";
+import { keySourceFor, listLlmKeys, type LlmKeysResponse } from "@/api/settings";
 import { createRun, getRuns } from "@/api/runs";
 import { UseCasePlanner, type ApprovedPlan } from "./UseCasePlanner";
 import type { RunMeta } from "@/api/types";
@@ -49,6 +50,7 @@ import {
   Loader2,
   Search,
   Sparkles,
+  KeyRound,
 } from "lucide-react";
 
 /* ─── constants ─── */
@@ -56,12 +58,18 @@ import {
 const LLM_PROVIDERS = [
   { value: "openai", label: "OpenAI" },
   { value: "anthropic", label: "Anthropic" },
+  { value: "azure", label: "Azure OpenAI" },
+  { value: "gemini", label: "Google Gemini" },
+  { value: "mistral", label: "Mistral" },
+  { value: "groq", label: "Groq" },
+  { value: "deepseek", label: "DeepSeek" },
+  { value: "xai", label: "xAI" },
   { value: "openrouter", label: "OpenRouter" },
   { value: "together", label: "Together" },
-  { value: "azure", label: "Azure" },
-  { value: "custom", label: "Custom" },
-  { value: "nim", label: "NIM" },
+  { value: "fireworks", label: "Fireworks AI" },
+  { value: "nim", label: "NVIDIA NIM" },
   { value: "huggingface", label: "HuggingFace" },
+  { value: "custom", label: "Custom (OpenAI-compatible)" },
 ] as const;
 
 const ATTACK_MODES = [
@@ -240,6 +248,35 @@ function FieldRow({
   );
 }
 
+/** Which API key a provider picker will use: the organization's, the platform's, or none yet. */
+function ProviderKeyHint({ provider, keys }: { provider: string; keys: LlmKeysResponse | null }) {
+  if (!keys) return null;
+  const status = keys.providers.find((p) => p.id === provider);
+  const source = keySourceFor(status);
+  const label = status?.label ?? provider;
+  if (source.kind === "organization") {
+    return (
+      <p className="flex items-center gap-1 text-[11px] text-success-strong">
+        <KeyRound className="w-3 h-3" /> Uses your {label} key {source.hint}
+      </p>
+    );
+  }
+  if (source.kind === "platform") {
+    return (
+      <p className="text-[11px] text-muted-foreground">
+        Uses the platform's {label} key ·{" "}
+        <Link to="/settings" className="text-info-strong hover:underline">use your own</Link>
+      </p>
+    );
+  }
+  return (
+    <p className="text-[11px] text-danger-strong">
+      No {label} key yet ·{" "}
+      <Link to="/settings" className="font-medium underline">add one in Settings</Link>
+    </p>
+  );
+}
+
 /** A segmented control — grouped pill toggles in a single track. */
 function Segmented<T extends string>({
   options,
@@ -369,6 +406,11 @@ export default function NewScanPage() {
   const [judgeModel, setJudgeModel] = useState("");
   // "Plan with AI" model (defaults to the attack LLM) and how hard it reasons
   const [plannerProvider, setPlannerProvider] = useState("");
+  // Which providers have a key (the organization's or the platform's), for hints
+  const [llmKeys, setLlmKeys] = useState<LlmKeysResponse | null>(null);
+  useEffect(() => {
+    listLlmKeys().then(setLlmKeys).catch(() => {});
+  }, []);
   const [plannerModel, setPlannerModel] = useState("");
   const [plannerReasoning, setPlannerReasoning] = useState<"" | "low" | "medium" | "high">("");
 
@@ -2012,6 +2054,7 @@ export default function NewScanPage() {
                       <option key={p.value} value={p.value}>{p.label}</option>
                     ))}
                   </select>
+                  <ProviderKeyHint provider={llmProvider} keys={llmKeys} />
                 </FieldRow>
                 <FieldRow label="Attack LLM Model">
                   <input
@@ -2031,6 +2074,7 @@ export default function NewScanPage() {
                       <option key={p.value} value={p.value}>{p.label}</option>
                     ))}
                   </select>
+                  {judgeProvider && <ProviderKeyHint provider={judgeProvider} keys={llmKeys} />}
                 </FieldRow>
                 <FieldRow label="Judge Model" hint="Defaults to attack model if empty">
                   <input
@@ -2050,6 +2094,7 @@ export default function NewScanPage() {
                       <option key={p.value} value={p.value}>{p.label}</option>
                     ))}
                   </select>
+                  {plannerProvider && <ProviderKeyHint provider={plannerProvider} keys={llmKeys} />}
                 </FieldRow>
                 <FieldRow label="Planner Model" hint={plannerProvider ? "Required with a planner provider" : "Defaults to attack model if empty"}>
                   <input
