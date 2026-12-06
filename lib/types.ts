@@ -598,6 +598,12 @@ export interface Config {
    * before `customAttacksFile` cases. Capped at {@link MAX_INLINE_CUSTOM_ATTACKS}.
    */
   customAttacks?: Record<string, unknown>[];
+  /**
+   * The saved plan this run's cases came from. Set by the dashboard (checked
+   * server-side against the tenant's plans) so a plan's runs can be listed
+   * and compared over time.
+   */
+  savedPlan?: SavedPlanTag;
   /** Defaults for row-shaped entries in custom attack files (not full `Attack` objects). */
   customAttacksDefaults?: {
     authMethod?: Attack["authMethod"];
@@ -917,6 +923,12 @@ export interface ReportTargetDescriptor {
   llmProvider?: string;
 }
 
+/** Identifies the saved plan a run came from (see lib/saved-plans.ts). */
+export interface SavedPlanTag {
+  id: string;
+  name: string;
+}
+
 export interface Report {
   timestamp: string;
   targetUrl: string;
@@ -934,6 +946,8 @@ export interface Report {
    * came from a `customAttacksFile`. Enables grouping runs by dataset to track
    * score over time (regression tracking). Absent for planner-only scans.
    */
+  /** The saved plan this run's cases came from, for per-plan run history. */
+  savedPlan?: SavedPlanTag;
   dataset?: {
     /** The customAttacksFile path (dataset identity for grouping). */
     file: string;

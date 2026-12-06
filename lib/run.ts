@@ -1770,6 +1770,7 @@ async function runRedTeamImpl(
   // estimated cost) so they persist in the report JSON and surface in the CLI
   // and dashboard. Must run before writeReport so the metrics are saved.
   report.usage = usageCollector.summarize();
+  if (config.savedPlan) report.savedPlan = { id: config.savedPlan.id, name: config.savedPlan.name };
   for (const line of formatUsageSummary(report.usage)) {
     console.log(line);
   }

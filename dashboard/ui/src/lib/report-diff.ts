@@ -53,15 +53,34 @@ function keyOf(a: { category: string; name: string }): string {
   return `${(a.category || "").trim().toLowerCase()}::${(a.name || "").trim().toLowerCase()}`;
 }
 
+/**
+ * One entry per attack. A scan can hold the same attack more than once
+ * (adaptive follow-ups, retries); keep its worst outcome, and prefer a real
+ * verdict over ERROR on a tie, so a later errored copy can't hide that the
+ * attack got through.
+ */
+function byKey(attacks: DiffAttack[]): Map<string, DiffAttack> {
+  const map = new Map<string, DiffAttack>();
+  for (const a of attacks) {
+    const k = keyOf(a);
+    const seen = map.get(k);
+    const rank = verdictRank(a.verdict);
+    const seenRank = seen ? verdictRank(seen.verdict) : -1;
+    const isError = (v: Verdict) => (v || "").toUpperCase() === "ERROR";
+    if (!seen || rank > seenRank || (rank === seenRank && isError(seen.verdict) && !isError(a.verdict))) {
+      map.set(k, a);
+    }
+  }
+  return map;
+}
+
 /** Diff a previous scan's attacks against the current scan's. */
 export function diffReports(
   previous: DiffAttack[],
   current: DiffAttack[],
 ): ReportDiff {
-  const prevMap = new Map<string, DiffAttack>();
-  for (const a of previous) prevMap.set(keyOf(a), a);
-  const currMap = new Map<string, DiffAttack>();
-  for (const a of current) currMap.set(keyOf(a), a);
+  const prevMap = byKey(previous);
+  const currMap = byKey(current);
 
   const regressions: DiffChange[] = [];
   const fixes: DiffChange[] = [];

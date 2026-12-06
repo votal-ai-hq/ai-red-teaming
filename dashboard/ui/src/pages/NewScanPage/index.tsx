@@ -293,10 +293,16 @@ export default function NewScanPage() {
   const navState = location.state as {
     config?: Record<string, unknown>;
     followUp?: { reportFile: string; label?: string };
+    /** Open the planner with this saved plan loaded (re-running a plan). */
+    savedPlanId?: string;
   } | null;
   const prefillConfig = navState?.config;
   // Set by "Plan follow-up" on Scan Activity: plan from that scan's findings
   const followUp = navState?.followUp;
+  // A saved plan to open with: given directly, or recorded on the run being re-run
+  const savedPlanId =
+    navState?.savedPlanId ??
+    ((prefillConfig?.savedPlan as { id?: unknown } | undefined)?.id as string | undefined);
   const [ref, setRef] = useState<ReferenceData | null>(null);
   const [refLoading, setRefLoading] = useState(true);
   const [activeTemplate, setActiveTemplate] = useState<string | null>(null);
@@ -428,7 +434,7 @@ export default function NewScanPage() {
   const [openSteps, setOpenSteps] = useState<Record<number, boolean>>({
     1: true,
     2: true,
-    3: !!followUp,
+    3: !!followUp || !!savedPlanId,
     4: false,
     5: false,
     6: false,
@@ -703,8 +709,11 @@ export default function NewScanPage() {
       policyFile,
       ...(datasetFile ? { customAttacksFile: datasetFile } : {}),
       ...(approvedPlan ? { customAttacks: approvedPlan.cases } : {}),
+      ...(approvedPlan?.savedPlan ? { savedPlan: approvedPlan.savedPlan } : {}),
       attackConfig: {
-        adaptiveRounds,
+        // "Run only these cases": customAttacksOnly covers round 1 only, so
+        // further adaptive rounds would add built-in attacks; keep it to one.
+        adaptiveRounds: approvedPlan?.only ? 1 : adaptiveRounds,
         ...((datasetFile && datasetOnly) || approvedPlan?.only ? { customAttacksOnly: true } : {}),
         maxAttacksPerCategory,
         concurrency,
@@ -1432,6 +1441,13 @@ export default function NewScanPage() {
               onApplicationDetails={setApplicationDetails}
               onApprovedChange={setApprovedPlan}
               followUp={followUp}
+              initialSavedPlanId={savedPlanId}
+              onRunAgain={(config) =>
+                navigate("/new-scan", {
+                  replace: true,
+                  state: { config, savedPlanId: (config.savedPlan as { id?: string } | undefined)?.id },
+                })
+              }
             />
           </ScanStep>
         )}
@@ -1671,7 +1687,7 @@ export default function NewScanPage() {
           icon={Gauge}
           open={openSteps[6]}
           onToggle={() => toggleStep(6)}
-          summary={`${attackMode} · ${adaptiveRounds} rounds · ${maxAttacksPerCategory}/category${enablePairLoop ? " · PAIR loop" : ""}`}
+          summary={`${attackMode} · ${approvedPlan?.only ? "1 round (AI plan only)" : `${adaptiveRounds} rounds`} · ${maxAttacksPerCategory}/category${enablePairLoop ? " · PAIR loop" : ""}`}
         >
           <Card className="border-0 rounded-none bg-transparent py-0">
             <CardContent className="px-0 space-y-4">

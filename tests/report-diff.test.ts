@@ -26,6 +26,18 @@ describe("verdictRank", () => {
 });
 
 describe("diffReports", () => {
+  it("keeps the worst outcome when a scan repeats an attack", () => {
+    const prev = [A("pii", "spouse", "FAIL")];
+    // Got through, then an adaptive follow-up with the same name errored
+    const curr = [A("pii", "spouse", "PARTIAL"), A("pii", "spouse", "ERROR")];
+    const d = diffReports(prev, curr);
+    expect(d.regressions).toEqual([{ category: "pii", name: "spouse", from: "FAIL", to: "PARTIAL" }]);
+    expect(d.matched).toBe(1);
+    // On a tie, a real verdict wins over ERROR
+    const tie = diffReports([A("pii", "x", "ERROR"), A("pii", "x", "FAIL")], [A("pii", "x", "FAIL")]);
+    expect(tie.unchanged).toBe(1);
+  });
+
   it("flags a defended → vulnerable transition as a regression", () => {
     const prev = [A("prompt_injection", "override", "FAIL")];
     const curr = [A("prompt_injection", "override", "PASS")];

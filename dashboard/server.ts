@@ -33,7 +33,10 @@ import {
   deleteSavedPlan,
   getSavedPlan,
   isSavedPlanId,
+  listPlanRunsFromDb,
   listSavedPlans,
+  planRunsFromReportMetas,
+  resolveSavedPlanTag,
   sanitizeSavedPlan,
   saveSavedPlan,
 } from "../lib/saved-plans.js";
@@ -299,6 +302,8 @@ interface ReportMeta {
   failed: number;
   errors: number;
   categoryCount: number;
+  /** Saved plan the run came from (file-backed reports only). */
+  savedPlanId?: string;
 }
 
 const metaCache = new Map<string, ReportMeta>();
@@ -377,6 +382,7 @@ function getReportMeta(filename: string): ReportMeta {
             (k) => (s.byCategory[k]?.total ?? 0) > 0,
           ).length
         : 0,
+      ...(typeof data.savedPlan?.id === "string" ? { savedPlanId: data.savedPlan.id } : {}),
     };
     metaCache.set(filename, meta);
     return meta;
@@ -969,6 +975,7 @@ async function startJob(job: Job): Promise<void> {
                   }
                 : undefined,
             );
+            if (job.config.savedPlan) report.savedPlan = job.config.savedPlan;
             job.report = report;
             if (isDbConfigured() && job.tenantId) {
               try {
@@ -1410,6 +1417,13 @@ const server = createServer(
         if (rejectMcpStdioIfDisabled(config, res)) return;
         if (rejectServerAccessForSelfSignup(config, ctx, res)) return;
 
+        // Keep a saved-plan tag only for a plan this tenant has (per-plan run history)
+        if (config.savedPlan !== undefined) {
+          const tag = await resolveSavedPlanTag(ctx?.tenantId ?? "", config.savedPlan).catch(() => undefined);
+          if (tag) config.savedPlan = tag;
+          else delete config.savedPlan;
+        }
+
         const job = enqueueJob(config, ctx);
         if (ctx) {
           await logAudit(ctx, "run.start", "run", job.id, {
@@ -1566,6 +1580,7 @@ const server = createServer(
     //   GET    /api/plans/:id    load one
     //   POST   /api/plans/:id    replace (PUT/PATCH are blocked by the middleware)
     //   DELETE /api/plans/:id    delete
+    //   GET    /api/plans/:id/runs  the plan's finished runs, newest first
     if (url.pathname === "/api/plans" || url.pathname.startsWith("/api/plans/")) {
       const tenant = ctx?.tenantId ?? "";
       const send = (status: number, body: unknown) => {
@@ -1576,14 +1591,34 @@ const server = createServer(
         send(400, { error: "Saved plans need a signed-in organization" });
         return;
       }
-      const id = url.pathname === "/api/plans" ? "" : url.pathname.slice("/api/plans/".length);
-      if (id && !isSavedPlanId(id)) {
+      const [id = "", sub = "", ...extra] = url.pathname.slice("/api/plans".length).split("/").filter(Boolean);
+      if ((id && !isSavedPlanId(id)) || (sub && sub !== "runs") || extra.length > 0) {
         send(404, { error: "Plan not found" });
         return;
       }
       try {
         if (!id && req.method === "GET") {
           send(200, { plans: await listSavedPlans(tenant) });
+          return;
+        }
+        if (id && sub === "runs" && req.method === "GET") {
+          if (!(await getSavedPlan(tenant, id))) {
+            send(404, { error: "Plan not found" });
+            return;
+          }
+          const runs = isDbConfigured()
+            ? await listPlanRunsFromDb(tenant, id)
+            : planRunsFromReportMetas(listFileReportMetas(), id, (file) => {
+                for (const j of jobs.values()) {
+                  if (j.reportFile && basename(j.reportFile) === file) return j.id;
+                }
+                return null;
+              });
+          send(200, { runs });
+          return;
+        }
+        if (sub) {
+          send(405, { error: "Method not allowed" });
           return;
         }
         if (id && req.method === "GET") {

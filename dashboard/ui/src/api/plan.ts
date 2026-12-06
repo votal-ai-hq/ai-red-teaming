@@ -152,3 +152,24 @@ export function savePlan(data: SavedPlanData, id?: string) {
 export function deleteSavedPlan(id: string) {
   return apiFetch<{ ok: boolean }>(`/api/plans/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
+
+/** One finished run of a saved plan (newest first from the API). */
+export interface PlanRun {
+  reportFile: string;
+  timestamp: string;
+  targetUrl: string;
+  score: number;
+  totalAttacks: number;
+  /** Attacks that succeeded (the target was vulnerable). */
+  passed: number;
+  partial: number;
+  /** Attacks the target defended. */
+  failed: number;
+  errors: number;
+  /** Set when the run's config is still available (to run the plan again). */
+  runId: string | null;
+}
+
+export function listPlanRuns(id: string) {
+  return apiFetch<{ runs: PlanRun[] }>(`/api/plans/${encodeURIComponent(id)}/runs`);
+}

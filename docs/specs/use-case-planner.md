@@ -145,6 +145,36 @@ plan. Templates are starting points to edit.
   and load; only admins save and delete. Writes go to the audit log
   (`plan.create`, `plan.update`, `plan.delete`).
 
+## Saved plans as regression suites (v4)
+
+A saved plan can be run again and again; its run history shows how the target
+changes over time.
+
+- **Tagging.** A run started with a saved plan loaded carries
+  `config.savedPlan {id, name}`. The server keeps the tag only if the plan
+  exists for the tenant (and takes the stored name); otherwise it drops the
+  tag and the run goes ahead untagged. The report records it as
+  `report.savedPlan`.
+- **Comparable runs.** "Run only these cases" now sends one adaptive round:
+  `customAttacksOnly` only covers round 1, and later rounds used to add
+  catalog attacks, so two runs of a plan didn't test the same thing. Attacks
+  the run adds itself in round 1 (escalation when a case gets through) are
+  kept and show up as new coverage in a comparison.
+- **History.** `GET /api/plans/:id/runs` lists the plan's finished runs, newest
+  first (20 max): report file, time, target, score, counts and the run id
+  when its config is still available. Postgres finds them through
+  `runs.config->'savedPlan'->>'id'` joined to `reports`; the file backend
+  reads the tag from each report.
+- **UI.** With a saved plan loaded, the planner shows its run history: what
+  changed since the previous run (cases that newly got through, now
+  defended, unchanged), a link to the Compare page for any two consecutive
+  runs, and "Run again on last target", which prefills Launch Scan with the
+  last run's target and settings. "Edit & Rerun" of a plan's run also opens
+  the planner with the plan loaded, so the re-run stays tagged.
+- **Comparison.** A scan can hold the same attack more than once; the diff now
+  keeps its worst outcome (a real verdict beats ERROR on a tie) instead of
+  whichever row came last.
+
 ## Out of scope (follow-ups)
 - Planning from a full code analysis or discovery round (today the planner uses
   the structured use case and target settings; the run itself still analyzes
