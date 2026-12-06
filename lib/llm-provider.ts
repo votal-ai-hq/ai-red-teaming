@@ -1,6 +1,6 @@
 import OpenAI from "openai";
 import type { ChatCompletionCreateParamsNonStreaming } from "openai/resources/chat/completions";
-import type { Config } from "./types.js";
+import type { Config, ReasoningEffort } from "./types.js";
 import { formatErrorDetails } from "./error-utils.js";
 import { recordLlmUsage, classifyLlmError } from "./llm-usage.js";
 
@@ -18,6 +18,11 @@ export interface ChatOptions {
   responseFormat?: "json_object";
   /** Coarse phase label for per-scan usage attribution (generation, judging, analysis, …). */
   phase?: string;
+  /**
+   * How hard a reasoning model thinks. Applied only where the model supports
+   * it (see {@link supportsReasoningEffort}); ignored otherwise.
+   */
+  reasoningEffort?: ReasoningEffort;
 }
 
 export interface LlmProvider {
@@ -40,6 +45,51 @@ function shouldOmitTemperature(model: string): boolean {
   return prefersMaxCompletionTokens(model);
 }
 
+/** Providers whose OpenAI-style API takes `reasoning_effort` for reasoning models. */
+const REASONING_EFFORT_PROVIDERS = new Set(["openai", "azure"]);
+
+/**
+ * Parse a first-party Claude model id: family and version, e.g.
+ * "claude-opus-4-6" -> 4.6, "claude-sonnet-5" -> 5.0. A trailing date
+ * snapshot ("claude-opus-4-20250514") is not a minor version. Fable and
+ * Mythos models count as version 5. Returns null for other ids, including
+ * the old "claude-3-7-sonnet" naming.
+ */
+export function parseClaudeModel(model: string): { family: string; version: number } | null {
+  const m = /^claude-(opus|sonnet|haiku|fable|mythos)(?:-(\d{1,2})(?:-(\d{1,2}))?)?(?!\d)/i.exec(model.trim());
+  if (!m) return null;
+  const family = m[1].toLowerCase();
+  if (!m[2]) return family === "fable" || family === "mythos" ? { family, version: 5 } : null;
+  return { family, version: Number(m[2]) + (m[3] ? Number(m[3]) / 10 : 0) };
+}
+
+/** Claude 4.6 and later: adaptive thinking and `output_config.effort`. */
+function claudeSupportsEffort(model: string): boolean {
+  const c = parseClaudeModel(model);
+  return !!c && (c.family === "fable" || c.family === "mythos" || c.version >= 4.6);
+}
+
+/** Claude 4.7 and later reject sampling parameters such as `temperature`. */
+function claudeRejectsTemperature(model: string): boolean {
+  const c = parseClaudeModel(model);
+  return !!c && (c.family === "fable" || c.family === "mythos" || c.version >= 4.7);
+}
+
+/** Whether a reasoning level can be sent for this provider and model. */
+export function supportsReasoningEffort(provider: string, model: string): boolean {
+  const p = (provider ?? "").toLowerCase();
+  if (p === "anthropic") return claudeSupportsEffort(model);
+  return REASONING_EFFORT_PROVIDERS.has(p) && prefersMaxCompletionTokens(model);
+}
+
+/**
+ * Whether the model may spend output tokens on reasoning (by default or when
+ * asked), so callers can leave room for it in `maxTokens`.
+ */
+export function modelMayReason(provider: string, model: string): boolean {
+  return prefersMaxCompletionTokens(model) || ((provider ?? "").toLowerCase() === "anthropic" && claudeSupportsEffort(model));
+}
+
 function buildOpenAIChatRequest(
   options: ChatOptions,
   tokenLimitField: TokenLimitField,
@@ -53,6 +103,11 @@ function buildOpenAIChatRequest(
     [tokenLimitField]: options.maxTokens ?? 4096,
     ...(options.responseFormat
       ? { response_format: { type: options.responseFormat } }
+      : {}),
+    ...(options.reasoningEffort &&
+    REASONING_EFFORT_PROVIDERS.has(requestConfig.providerName ?? "") &&
+    prefersMaxCompletionTokens(options.model)
+      ? { reasoning_effort: options.reasoningEffort }
       : {}),
     ...(requestConfig.guardrails?.length
       ? { guardrails: requestConfig.guardrails }
@@ -227,10 +282,17 @@ class AnthropicProvider implements LlmProvider {
     const systemMsg = options.messages.find((m) => m.role === "system");
     const nonSystemMsgs = options.messages.filter((m) => m.role !== "system");
 
+    // Reasoning level on Claude 4.6+: adaptive thinking plus an effort level.
+    // Thinking tokens count toward max_tokens; temperature is left out with
+    // thinking on, and always on Claude 4.7+ (which rejects it).
+    const thinking = !!options.reasoningEffort && claudeSupportsEffort(options.model);
     const body: Record<string, unknown> = {
       model: options.model,
       max_tokens: options.maxTokens ?? 4096,
-      temperature: options.temperature ?? 0,
+      ...(thinking || claudeRejectsTemperature(options.model) ? {} : { temperature: options.temperature ?? 0 }),
+      ...(thinking
+        ? { thinking: { type: "adaptive" }, output_config: { effort: options.reasoningEffort } }
+        : {}),
       messages: nonSystemMsgs.map((m) => ({
         role: m.role,
         content: m.content,
@@ -652,6 +714,36 @@ export function getLlmProvider(config: Config): LlmProvider {
   return createProvider(config.attackConfig.llmProvider, {
     guardrails: config.attackConfig.llmGuardrails,
   });
+}
+
+/**
+ * The LLM the use-case and follow-up planners use: `plannerProvider` /
+ * `plannerModel` when set, otherwise the attack provider and model, with the
+ * configured reasoning level when that model supports one.
+ */
+export function getPlannerLlm(config: Config): {
+  llm: LlmProvider;
+  provider: string;
+  model: string;
+  reasoningEffort?: ReasoningEffort;
+} {
+  const atk = config.attackConfig;
+  const provider = atk.plannerProvider ?? atk.llmProvider;
+  // A model name only makes sense with its provider: without a planner
+  // provider, an empty plannerModel falls back to the attack model.
+  const model = atk.plannerModel?.trim() || (atk.plannerProvider ? "" : atk.llmModel);
+  if (!model) throw new Error("Choose a planner model for the planner provider");
+  // Comes from the client: only pass levels every supporting API accepts
+  const effort = (["low", "medium", "high"] as const).find((e) => e === atk.plannerReasoning);
+  return {
+    llm:
+      provider === atk.llmProvider
+        ? getLlmProvider(config)
+        : createProvider(provider, {}),
+    provider,
+    model,
+    ...(effort && supportsReasoningEffort(provider, model) ? { reasoningEffort: effort } : {}),
+  };
 }
 
 /** Get the LLM provider for the judge. Falls back to the attack provider if judgeProvider is not set. */

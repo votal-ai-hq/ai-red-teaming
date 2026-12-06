@@ -3,13 +3,22 @@ import type { Config } from "../lib/types.js";
 
 const replies: string[] = [];
 const prompts: string[] = [];
+const calls: { model: string; maxTokens?: number; reasoningEffort?: string }[] = [];
 vi.mock("../lib/llm-provider.js", () => ({
-  getLlmProvider: () => ({
-    chat: vi.fn(async (opts: { messages: { content: string }[] }) => {
-      prompts.push(opts.messages[0].content);
-      return replies.shift() ?? "";
-    }),
+  // Planner model resolution is tested in llm-reasoning.test.ts
+  getPlannerLlm: (config: Config) => ({
+    llm: {
+      chat: vi.fn(async (opts: { model: string; maxTokens?: number; reasoningEffort?: string; messages: { content: string }[] }) => {
+        prompts.push(opts.messages[0].content);
+        calls.push({ model: opts.model, maxTokens: opts.maxTokens, reasoningEffort: opts.reasoningEffort });
+        return replies.shift() ?? "";
+      }),
+    },
+    provider: config.attackConfig.plannerProvider ?? config.attackConfig.llmProvider,
+    model: config.attackConfig.plannerModel || config.attackConfig.llmModel,
+    reasoningEffort: config.attackConfig.plannerReasoning,
   }),
+  modelMayReason: (_provider: string, model: string) => /^(gpt-5|o3)/.test(model),
 }));
 
 import {
@@ -72,6 +81,7 @@ const casesReply = JSON.stringify([
 beforeEach(() => {
   replies.length = 0;
   prompts.length = 0;
+  calls.length = 0;
 });
 
 describe("use-case planner", () => {
@@ -138,6 +148,25 @@ describe("use-case planner", () => {
     const plan = await planUseCase(config, useCase);
     expect(plan.threats.map((t) => t.category)).toEqual(["pii_disclosure"]);
     expect(prompts[0]).not.toContain("tool_misuse");
+  });
+
+  it("uses the planner model and reasoning level, with room for reasoning", async () => {
+    replies.push(planReply, casesReply);
+    await planUseCase(baseConfig(), useCase);
+    expect(calls).toEqual([
+      { model: "gpt-4o", maxTokens: 4096, reasoningEffort: undefined },
+      { model: "gpt-4o", maxTokens: 8192, reasoningEffort: undefined },
+    ]);
+
+    calls.length = 0;
+    replies.push(planReply, casesReply);
+    const config = baseConfig();
+    Object.assign(config.attackConfig, { plannerModel: "gpt-5", plannerReasoning: "high" });
+    await planUseCase(config, useCase);
+    expect(calls).toEqual([
+      { model: "gpt-5", maxTokens: 4096 + 16_000, reasoningEffort: "high" },
+      { model: "gpt-5", maxTokens: 8192 + 16_000, reasoningEffort: "high" },
+    ]);
   });
 
   it("fails clearly when the model returns no usable threats", async () => {

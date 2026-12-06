@@ -175,6 +175,28 @@ changes over time.
   keeps its worst outcome (a real verdict beats ERROR on a tie) instead of
   whichever row came last.
 
+## Planner model and reasoning level (v5)
+
+The planners can use their own model, separate from the attack model, and a
+reasoning level for models that support one.
+
+- **Settings** (LLM Configuration in Launch Scan; `attackConfig`):
+  `plannerProvider`, `plannerModel` (required with a planner provider;
+  otherwise defaults to the attack model) and `plannerReasoning`
+  (`low` / `medium` / `high`, unset = the provider's default).
+- **Where the level goes:** OpenAI and Azure reasoning models (gpt-5,
+  o-series) get `reasoning_effort`. Claude 4.6 and later get
+  `output_config.effort` with adaptive thinking. Other models ignore it, and
+  only these three values are passed on.
+- **Output room:** reasoning models spend output tokens on reasoning first, so
+  planner calls to them get 16,000 extra tokens of headroom (a cap, not a
+  cost).
+- **Claude 4.7 and later reject `temperature`**: the Anthropic provider now
+  leaves it out for those models (and whenever thinking is on). This applies
+  to every Anthropic call, not just the planner.
+- Each plan reports the model and level that made it (`plannedWith`), shown
+  under the Generate button.
+
 ## Out of scope (follow-ups)
 - Planning from a full code analysis or discovery round (today the planner uses
   the structured use case and target settings; the run itself still analyzes
