@@ -28,6 +28,15 @@ import { loadConfigFromObject } from "../lib/config-loader.js";
 import { discoverMcpSurface } from "../lib/mcp/discovery.js";
 import { planUseCase, type UseCaseInput } from "../lib/use-case-planner.js";
 import { planFollowUp } from "../lib/followup-planner.js";
+import { USE_CASE_TEMPLATES } from "../lib/use-case-templates.js";
+import {
+  deleteSavedPlan,
+  getSavedPlan,
+  isSavedPlanId,
+  listSavedPlans,
+  sanitizeSavedPlan,
+  saveSavedPlan,
+} from "../lib/saved-plans.js";
 import { describeTarget } from "../lib/target-adapter.js";
 import { loadEnvFile } from "../lib/env-loader.js";
 import {
@@ -1552,6 +1561,87 @@ const server = createServer(
       } catch (err) {
         res.writeHead(502, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ error: "Planning failed", detail: formatErrorDetails(err) }));
+      }
+      return;
+    }
+
+    // GET /api/plan-templates — built-in starter use cases by industry
+    if (url.pathname === "/api/plan-templates" && req.method === "GET") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ templates: USE_CASE_TEMPLATES }));
+      return;
+    }
+
+    // Saved plans — reviewed use case + threats + cases, tenant-scoped.
+    //   GET    /api/plans        list (summaries)
+    //   POST   /api/plans        create
+    //   GET    /api/plans/:id    load one
+    //   POST   /api/plans/:id    replace (PUT/PATCH are blocked by the middleware)
+    //   DELETE /api/plans/:id    delete
+    if (url.pathname === "/api/plans" || url.pathname.startsWith("/api/plans/")) {
+      const tenant = ctx?.tenantId ?? "";
+      const send = (status: number, body: unknown) => {
+        res.writeHead(status, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(body));
+      };
+      if (isDbConfigured() && !tenant) {
+        send(400, { error: "Saved plans need a signed-in organization" });
+        return;
+      }
+      const id = url.pathname === "/api/plans" ? "" : url.pathname.slice("/api/plans/".length);
+      if (id && !isSavedPlanId(id)) {
+        send(404, { error: "Plan not found" });
+        return;
+      }
+      try {
+        if (!id && req.method === "GET") {
+          send(200, { plans: await listSavedPlans(tenant) });
+          return;
+        }
+        if (id && req.method === "GET") {
+          const plan = await getSavedPlan(tenant, id);
+          if (!plan) send(404, { error: "Plan not found" });
+          else send(200, { plan });
+          return;
+        }
+        if (req.method === "POST") {
+          let data;
+          try {
+            data = sanitizeSavedPlan(JSON.parse(await readBody(req)));
+          } catch (err) {
+            send(400, { error: (err as Error).message || "Invalid plan" });
+            return;
+          }
+          const saved = await saveSavedPlan(tenant, data, ctx?.userId ?? "", id || undefined);
+          if (!saved) {
+            send(404, { error: "Plan not found" });
+            return;
+          }
+          if (ctx) {
+            await logAudit(ctx, id ? "plan.update" : "plan.create", "plan", saved.id, {
+              name: saved.name,
+              cases: saved.cases.length,
+            });
+          }
+          send(id ? 200 : 201, { plan: saved });
+          return;
+        }
+        if (id && req.method === "DELETE") {
+          const ok = await deleteSavedPlan(tenant, id);
+          if (!ok) {
+            send(404, { error: "Plan not found" });
+            return;
+          }
+          if (ctx) await logAudit(ctx, "plan.delete", "plan", id, {});
+          send(200, { ok: true });
+          return;
+        }
+        send(405, { error: "Method not allowed" });
+      } catch (err) {
+        const message = (err as Error).message ?? "";
+        // Limit errors are user-facing; anything else is a server error
+        if (message.startsWith("Limit of")) send(409, { error: message });
+        else send(500, { error: "Saved plans failed", detail: formatErrorDetails(err) });
       }
       return;
     }

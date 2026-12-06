@@ -21,7 +21,10 @@ export type AuditAction =
   | "report.export_csv"
   | "compliance.analyze"
   | "compliance.list_frameworks"
-  | "audit.view";
+  | "audit.view"
+  | "plan.create"
+  | "plan.update"
+  | "plan.delete";
 
 export interface AuditEntry {
   id: string;
