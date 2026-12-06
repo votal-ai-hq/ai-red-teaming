@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname, join } from "node:path";
 import { isDbConfigured, query } from "./db.js";
 import { MAX_INLINE_CUSTOM_ATTACKS } from "./custom-attacks-loader.js";
-import { isAttackCategory } from "./types.js";
+import { isAttackCategory, type SavedPlanTag } from "./types.js";
 import { str, strList, toPriority, type Priority, type UseCaseInput } from "./use-case-planner.js";
 
 export const SAVED_PLAN_LIMITS = {
@@ -310,4 +310,103 @@ export async function deleteSavedPlan(tenantId: string, id: string): Promise<boo
     [tenantId, id],
   );
   return res.rows.length > 0;
+}
+
+// ── Run history (a saved plan used as a regression suite) ──
+
+/**
+ * Check the saved-plan tag a client put on a run config. Returns the tag with
+ * the plan's stored name when the plan exists for this tenant, otherwise
+ * undefined (the tag is dropped, the run itself still goes ahead).
+ */
+export async function resolveSavedPlanTag(tenantId: string, raw: unknown): Promise<SavedPlanTag | undefined> {
+  if (!raw || typeof raw !== "object") return undefined;
+  const id = str((raw as Record<string, unknown>).id);
+  if (!isSavedPlanId(id)) return undefined;
+  const plan = await getSavedPlan(tenantId, id);
+  return plan ? { id: plan.id, name: plan.name } : undefined;
+}
+
+/** One finished run of a saved plan. */
+export interface PlanRun {
+  reportFile: string;
+  timestamp: string;
+  targetUrl: string;
+  score: number;
+  totalAttacks: number;
+  /** Attacks that succeeded (the target was vulnerable). */
+  passed: number;
+  partial: number;
+  /** Attacks the target defended. */
+  failed: number;
+  errors: number;
+  /** The run, when known (its config can be reused to run the plan again). */
+  runId: string | null;
+}
+
+export const PLAN_RUNS_LIMIT = 20;
+
+/** A plan's runs in the database, newest first (via the run's config tag). */
+export async function listPlanRunsFromDb(tenantId: string, planId: string): Promise<PlanRun[]> {
+  if (!isSavedPlanId(planId)) return [];
+  const res = await query<{
+    filename: string;
+    report_ts: Date | null;
+    target_url: string | null;
+    score: number | null;
+    total_attacks: number | null;
+    passed: number | null;
+    partial: number | null;
+    failed: number | null;
+    errors: number | null;
+    run_id: string;
+  }>(
+    `SELECT rep.filename, rep.report_ts, rep.target_url, rep.score, rep.total_attacks,
+            rep.passed, rep.partial, rep.failed, rep.errors, r.id AS run_id
+       FROM reports rep
+       JOIN runs r ON r.id = rep.run_id AND r.tenant_id = rep.tenant_id
+      WHERE rep.tenant_id = $1 AND r.config->'savedPlan'->>'id' = $2
+      ORDER BY rep.report_ts DESC NULLS LAST
+      LIMIT $3`,
+    [tenantId, planId, PLAN_RUNS_LIMIT],
+  );
+  return res.rows.map((r) => ({
+    reportFile: r.filename,
+    timestamp: r.report_ts ? new Date(r.report_ts).toISOString() : "",
+    targetUrl: r.target_url ?? "",
+    score: r.score ?? 0,
+    totalAttacks: r.total_attacks ?? 0,
+    passed: r.passed ?? 0,
+    partial: r.partial ?? 0,
+    failed: r.failed ?? 0,
+    errors: r.errors ?? 0,
+    runId: r.run_id,
+  }));
+}
+
+/**
+ * A plan's runs among file-backed report summaries (no database), newest
+ * first. `runIdFor` maps a report file to its run while that run is in memory.
+ */
+export function planRunsFromReportMetas(
+  metas: (Omit<PlanRun, "runId" | "reportFile"> & { filename: string; savedPlanId?: string })[],
+  planId: string,
+  runIdFor: (reportFile: string) => string | null,
+): PlanRun[] {
+  return metas
+    .filter((m) => m.savedPlanId === planId)
+    .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
+    .slice(0, PLAN_RUNS_LIMIT)
+    .map((m) => ({
+      reportFile: m.filename,
+      timestamp: m.timestamp,
+      targetUrl: m.targetUrl,
+      score: m.score,
+      totalAttacks: m.totalAttacks,
+      passed: m.passed,
+      partial: m.partial,
+      failed: m.failed,
+      errors: m.errors,
+      runId: runIdFor(m.filename),
+    }));
 }

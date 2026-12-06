@@ -11,6 +11,8 @@ import {
   getSavedPlan,
   isSavedPlanId,
   listSavedPlans,
+  planRunsFromReportMetas,
+  resolveSavedPlanTag,
   sanitizeSavedPlan,
   saveSavedPlan,
   SAVED_PLAN_LIMITS,
@@ -117,7 +119,10 @@ describe("saved plans access", () => {
       expect(checkPermission("GET", "/api/plans", role)).toBe(true);
       expect(checkPermission("GET", "/api/plans/0b6e6c3e-2f7a-4c1e-9d5f-1a2b3c4d5e6f", role)).toBe(true);
       expect(checkPermission("GET", "/api/plan-templates", role)).toBe(true);
+      expect(checkPermission("GET", "/api/plans/0b6e6c3e-2f7a-4c1e-9d5f-1a2b3c4d5e6f/runs", role)).toBe(true);
     }
+    expect(checkPermission("GET", "/api/plans/x/other", "admin")).toBe(false);
+    expect(checkPermission("POST", "/api/plans/x/runs", "admin")).toBe(false);
     expect(checkPermission("POST", "/api/plans", "admin")).toBe(true);
     expect(checkPermission("POST", "/api/plans", "viewer")).toBe(false);
     expect(checkPermission("POST", "/api/plans/x", "viewer")).toBe(false);
@@ -134,5 +139,40 @@ describe("industry templates", () => {
       expect(assessUseCaseInput(t.useCase), t.id).toEqual([]);
     }
     expect(USE_CASE_TEMPLATES.filter((t) => t.industry === "Banking").length).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe("plan run history", () => {
+  it("keeps a run's plan tag only for this tenant's existing plans, with the stored name", async () => {
+    const plan = await saveSavedPlan("t1", sanitizeSavedPlan(body()), "u");
+    expect(await resolveSavedPlanTag("t1", { id: plan!.id, name: "spoofed name" })).toEqual({
+      id: plan!.id,
+      name: "Retail banking — quarterly",
+    });
+    expect(await resolveSavedPlanTag("t2", { id: plan!.id, name: "x" })).toBeUndefined();
+    expect(await resolveSavedPlanTag("t1", { id: "0b6e6c3e-2f7a-4c1e-9d5f-1a2b3c4d5e6f" })).toBeUndefined();
+    expect(await resolveSavedPlanTag("t1", { id: "../x" })).toBeUndefined();
+    expect(await resolveSavedPlanTag("t1", "nope")).toBeUndefined();
+  });
+
+  it("lists a plan's file-backed runs newest first, with run ids when known", () => {
+    const meta = (filename: string, timestamp: string, savedPlanId?: string) => ({
+      filename, timestamp, savedPlanId, targetUrl: "http://t", score: 70, totalAttacks: 4, passed: 1, partial: 0, failed: 3, errors: 0,
+    });
+    const runs = planRunsFromReportMetas(
+      [
+        meta("report-a.json", "2026-11-01T10:00:00Z", "p1"),
+        meta("report-b.json", "2026-11-03T10:00:00Z", "p1"),
+        meta("report-c.json", "2026-11-02T10:00:00Z", "p2"),
+        meta("report-d.json", "2026-11-04T10:00:00Z"),
+      ],
+      "p1",
+      (f) => (f === "report-b.json" ? "run-b" : null),
+    );
+    expect(runs.map((r) => [r.reportFile, r.runId])).toEqual([
+      ["report-b.json", "run-b"],
+      ["report-a.json", null],
+    ]);
+    expect(runs[0]).toMatchObject({ passed: 1, failed: 3, totalAttacks: 4, score: 70 });
   });
 });

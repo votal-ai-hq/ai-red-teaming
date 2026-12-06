@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, FolderOpen, History, Loader2, Plus, Save, Sparkles, Trash2 } from "lucide-react";
 import {
   deleteSavedPlan,
@@ -17,6 +17,7 @@ import {
   type UseCasePlan,
 } from "@/api/plan";
 import { SeverityBadge } from "@/components/shared/SeverityBadge";
+import { PlanHistory } from "./PlanHistory";
 
 /**
  * "Plan with AI": the user describes a custom use case, the planner agent
@@ -32,6 +33,8 @@ export interface ApprovedPlan {
   cases: Omit<PlannedCase, "id">[];
   /** true = run only these cases; false = add them to the standard catalog. */
   only: boolean;
+  /** The saved plan these cases came from; the run is listed in its history. */
+  savedPlan?: { id: string; name: string };
 }
 
 interface EditableCase extends PlannedCase {
@@ -61,6 +64,8 @@ export function UseCasePlanner({
   onApplicationDetails,
   onApprovedChange,
   followUp,
+  initialSavedPlanId,
+  onRunAgain,
 }: {
   /** Current Launch Scan config (target + LLM settings) used for planning. */
   getConfig: () => Record<string, unknown>;
@@ -70,6 +75,10 @@ export function UseCasePlanner({
   onApprovedChange: (approved: ApprovedPlan | null) => void;
   /** Plan the next round from this finished scan's report instead of from scratch. */
   followUp?: { reportFile: string; label?: string };
+  /** Load this saved plan on open (e.g. "Edit & Rerun" of a plan's run). */
+  initialSavedPlanId?: string;
+  /** Prefill Launch Scan from a previous run of the loaded plan. */
+  onRunAgain?: (config: Record<string, unknown>) => void;
 }) {
   const [useCase, setUseCase] = useState<UseCaseInput>({ purpose: "", users: "", data: "", actions: "", rules: "" });
   const [plan, setPlan] = useState<(UseCasePlan & { review?: FindingsReview }) | null>(null);
@@ -137,6 +146,15 @@ export function UseCasePlanner({
     }
   };
 
+  // Open with a saved plan already loaded (once per id)
+  const requestedSaved = useRef<string | null>(null);
+  useEffect(() => {
+    if (!initialSavedPlanId || followUp || requestedSaved.current === initialSavedPlanId) return;
+    requestedSaved.current = initialSavedPlanId;
+    void loadSaved(initialSavedPlanId);
+    // loadSaved is intentionally left out: this loads once per id
+  }, [initialSavedPlanId, followUp]);
+
   const removeSaved = async (id: string) => {
     const target = savedPlans.find((p) => p.id === id);
     if (!target || !window.confirm(`Delete the saved plan "${target.name}"? This can't be undone.`)) return;
@@ -191,10 +209,14 @@ export function UseCasePlanner({
   useEffect(() => {
     onApprovedChange(
       plan && approved.length > 0
-        ? { cases: approved.map(({ id: _id, include: _inc, ...row }) => row), only }
+        ? {
+            cases: approved.map(({ id: _id, include: _inc, ...row }) => row),
+            only,
+            ...(savedRef ? { savedPlan: { id: savedRef.id, name: savedRef.name } } : {}),
+          }
         : null,
     );
-  }, [plan, approved, only, onApprovedChange]);
+  }, [plan, approved, only, savedRef, onApprovedChange]);
 
   const generate = async () => {
     setError(null);
@@ -280,6 +302,8 @@ export function UseCasePlanner({
           savedRef={savedRef}
         />
       )}
+
+      {!followUp && savedRef && onRunAgain && <PlanHistory planId={savedRef.id} onRunAgain={onRunAgain} />}
 
       <UseCaseFields useCase={useCase} set={set} optional={!!followUp} />
 
@@ -499,6 +523,12 @@ export function UseCasePlanner({
                 {o.label}
               </label>
             ))}
+            {only && (
+              <p className="basis-full text-xs text-muted-foreground">
+                Runs exactly these cases in one round (adaptive rounds would add catalog attacks), so runs of a saved
+                plan stay comparable.
+              </p>
+            )}
           </fieldset>
 
           <div className="flex flex-wrap items-end gap-2 rounded-lg border border-border bg-muted px-3 py-2.5">
