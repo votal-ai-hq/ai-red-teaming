@@ -79,7 +79,14 @@ function makeConfig(): Config {
 }
 
 describe("llm provider guardrails", () => {
+  const originalOpenAiKey = process.env.OPENAI_API_KEY;
+  afterEach(() => {
+    if (originalOpenAiKey !== undefined) process.env.OPENAI_API_KEY = originalOpenAiKey;
+    else delete process.env.OPENAI_API_KEY;
+  });
   beforeEach(() => {
+    // A key is required before any call is made
+    process.env.OPENAI_API_KEY = "sk-test";
     createMock.mockReset();
     createMock.mockResolvedValue({
       choices: [{ message: { content: "ok" } }],

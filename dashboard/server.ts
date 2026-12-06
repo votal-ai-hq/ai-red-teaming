@@ -47,6 +47,19 @@ import {
   resolveJudgeProviderModel,
 } from "../lib/llm-provider.js";
 import { runRedTeam, MCP_MODULES, type RunProgress } from "../lib/run.js";
+import {
+  deleteLlmKey,
+  getLlmProviderSpec,
+  keysEncryptedAtRest,
+  listLlmKeyStatus,
+  loadLlmCredentialScope,
+  loadStoredLlmKeys,
+  runWithLlmCredentials,
+  saveLlmKey,
+  serverKeysAllowed,
+  testLlmCredential,
+  validateLlmKeyInput,
+} from "../lib/llm-credentials.js";
 import { formatErrorDetails } from "../lib/error-utils.js";
 import { listDatasets } from "../lib/dataset/list.js";
 import { groupEvalRuns } from "../lib/dataset/eval-trends.js";
@@ -836,7 +849,10 @@ async function startJob(job: Job): Promise<void> {
       }
     }
 
-    const result = await runRedTeam(
+    // The scan uses the keys of the organization that started it, fixed at
+    // start (a queued job is started from another job's context, so set it here)
+    const llmScope = await loadLlmCredentialScope(job.tenantId, { selfSignup: job.selfSignup });
+    const result = await runWithLlmCredentials(llmScope, () => runRedTeam(
       job.config,
       (p) => {
         // Don't push progress if already cancelled
@@ -844,7 +860,7 @@ async function startJob(job: Job): Promise<void> {
       },
       undefined,
       ac.signal,
-    );
+    ));
     // Don't overwrite if already cancelled by user
     console.log(`  [CANCEL-CHECK] runRedTeam returned successfully, job.status=${job.status}, _cancelled=${job._cancelled}`);
     if (wasCancelled(job)) {
@@ -1583,6 +1599,122 @@ const server = createServer(
     if (url.pathname === "/api/plan-templates" && req.method === "GET") {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ templates: USE_CASE_TEMPLATES }));
+      return;
+    }
+
+    // ── Organization LLM provider keys (Settings) ──
+    //   GET    /api/settings/llm-keys                 every provider: own key (hint only), server key available
+    //   POST   /api/settings/llm-keys/:provider       save { apiKey?, baseUrl?, apiVersion? } (apiKey left out keeps the stored one)
+    //   DELETE /api/settings/llm-keys/:provider       remove the organization's key
+    //   POST   /api/settings/llm-keys/:provider/test  check the saved key, or unsaved values in the body, with a free read call
+    // Keys are write-only: no response ever contains one.
+    if (url.pathname === "/api/settings/llm-keys" || url.pathname.startsWith("/api/settings/llm-keys/")) {
+      const tenant = ctx?.tenantId ?? "";
+      const send = (status: number, body: unknown) => {
+        res.writeHead(status, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(body));
+      };
+      if (isDbConfigured() && !tenant) {
+        send(400, { error: "LLM keys need a signed-in organization" });
+        return;
+      }
+      const [provider = "", sub = "", ...extra] = url.pathname
+        .slice("/api/settings/llm-keys".length)
+        .split("/")
+        .filter(Boolean);
+      if ((provider && !getLlmProviderSpec(provider)) || (sub && sub !== "test") || extra.length > 0) {
+        send(404, { error: "Unknown provider" });
+        return;
+      }
+      try {
+        if (!provider && req.method === "GET") {
+          send(200, {
+            providers: await listLlmKeyStatus(tenant, ctx?.selfSignup),
+            serverKeysAllowed: serverKeysAllowed(tenant, ctx?.selfSignup),
+            encryptedAtRest: keysEncryptedAtRest(),
+          });
+          return;
+        }
+        if (provider && sub === "test" && req.method === "POST") {
+          const clientIp =
+            req.headers["x-forwarded-for"]?.toString().split(",")[0].trim() || req.socket.remoteAddress || "unknown";
+          const { allowed, retryAfterSec } = checkApiRateLimit(clientIp, "llm-key-test");
+          if (!allowed) {
+            res.writeHead(429, { "Content-Type": "application/json", "Retry-After": String(retryAfterSec) });
+            res.end(JSON.stringify({ error: "Too many tests; try again shortly" }));
+            return;
+          }
+          let body: Record<string, unknown> = {};
+          const raw = await readBody(req);
+          if (raw.trim()) {
+            try {
+              body = JSON.parse(raw);
+            } catch {
+              send(400, { error: "Invalid JSON" });
+              return;
+            }
+          }
+          const stored = (await loadStoredLlmKeys(tenant)).find((k) => k.provider === provider);
+          let cred;
+          try {
+            cred = validateLlmKeyInput(provider, body, stored);
+          } catch (err) {
+            send(400, { error: (err as Error).message });
+            return;
+          }
+          send(200, await testLlmCredential(provider, cred));
+          return;
+        }
+        if (sub) {
+          send(405, { error: "Method not allowed" });
+          return;
+        }
+        if (provider && req.method === "POST") {
+          let body: Record<string, unknown>;
+          try {
+            body = JSON.parse(await readBody(req));
+          } catch {
+            send(400, { error: "Invalid JSON" });
+            return;
+          }
+          if (!body || typeof body !== "object") {
+            send(400, { error: "Invalid request" });
+            return;
+          }
+          let saved;
+          try {
+            saved = await saveLlmKey(tenant, provider, body, ctx?.userId ?? "");
+          } catch (err) {
+            const message = (err as Error).message ?? "";
+            // Validation messages are user-facing; storage failures are not
+            if (/MASTER_ENCRYPTION_KEY|Organization not found/.test(message)) throw err;
+            send(400, { error: message });
+            return;
+          }
+          if (ctx) {
+            await logAudit(ctx, "llm_key.set", "llm_key", provider, {
+              keyChanged: typeof body.apiKey === "string" && body.apiKey.trim() !== "",
+              baseUrl: saved.baseUrl || null,
+            });
+          }
+          send(200, { key: saved });
+          return;
+        }
+        if (provider && req.method === "DELETE") {
+          const removed = await deleteLlmKey(tenant, provider);
+          if (!removed) {
+            send(404, { error: "No key saved for this provider" });
+            return;
+          }
+          if (ctx) await logAudit(ctx, "llm_key.delete", "llm_key", provider, {});
+          send(200, { ok: true });
+          return;
+        }
+        send(405, { error: "Method not allowed" });
+      } catch (err) {
+        console.error("  [llm-keys]", (err as Error).message);
+        send(500, { error: "Could not update LLM keys", detail: formatErrorDetails(err) });
+      }
       return;
     }
 

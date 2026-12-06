@@ -22,6 +22,11 @@ const PERMISSIONS: RoutePermission[] = [
   { method: "POST", pattern: /^\/api\/plan$/, roles: ["admin"] },
   { method: "POST", pattern: /^\/api\/plan\/followup$/, roles: ["admin"] },
   { method: "POST", pattern: /^\/api\/run\/[^/]+\/rename$/, roles: ["admin"] },
+  // Organization LLM provider keys: status (no secrets) for everyone, changes
+  // and connection tests (outbound calls) for admins
+  { method: "GET", pattern: /^\/api\/settings\/llm-keys$/, roles: ["admin", "viewer", "auditor"] },
+  { method: "POST", pattern: /^\/api\/settings\/llm-keys\/[a-z]+(\/test)?$/, roles: ["admin"] },
+  { method: "DELETE", pattern: /^\/api\/settings\/llm-keys\/[a-z]+$/, roles: ["admin"] },
   // Saved plans and starter templates: everyone can browse, admins change them
   { method: "GET", pattern: /^\/api\/plan-templates$/, roles: ["admin", "viewer"] },
   { method: "GET", pattern: /^\/api\/plans(\/[^/]+(\/runs)?)?$/, roles: ["admin", "viewer"] },

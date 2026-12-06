@@ -5,6 +5,7 @@ import {
   buildPolicyPrompt,
 } from "./judge-policy.js";
 import type { Config, AttackResult, IdealResponse } from "./types.js";
+import { providerSupportsJsonMode } from "./llm-credentials.js";
 
 const DEFAULT_CONCURRENCY = 3;
 
@@ -85,11 +86,7 @@ ${result.llmReasoning ? `\nJUDGE REASONING:\n${result.llmReasoning}` : ""}`;
     const judgeModel =
       config.attackConfig.judgeModel ?? config.attackConfig.llmModel;
     const judgeProviderName = config.attackConfig.judgeProvider ?? config.attackConfig.llmProvider;
-    const useJsonMode =
-      judgeProviderName !== "custom" &&
-      judgeProviderName !== "together" &&
-      judgeProviderName !== "nim" &&
-      judgeProviderName !== "huggingface";
+    const useJsonMode = providerSupportsJsonMode(judgeProviderName);
     const llm = getJudgeProvider(config);
     const text = await llm.chat({ phase: "ideal-response",
       model: judgeModel,

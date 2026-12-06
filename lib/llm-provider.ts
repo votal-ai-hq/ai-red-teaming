@@ -3,6 +3,7 @@ import type { ChatCompletionCreateParamsNonStreaming } from "openai/resources/ch
 import type { Config, ReasoningEffort } from "./types.js";
 import { formatErrorDetails } from "./error-utils.js";
 import { recordLlmUsage, classifyLlmError } from "./llm-usage.js";
+import { requireLlmCredential, type ResolvedLlmCredential } from "./llm-credentials.js";
 
 export interface ChatMessage {
   role: "system" | "user" | "assistant";
@@ -243,23 +244,47 @@ async function createOpenAICompatibleChatCompletion(
   }
 }
 
-// ── OpenAI Provider ──
+// ── OpenAI-compatible providers ──
+// OpenAI, Gemini, Mistral, Groq, DeepSeek, xAI, OpenRouter, Together,
+// Fireworks, NVIDIA NIM, Hugging Face and any custom gateway (vLLM, LiteLLM,
+// Ollama, …) speak the OpenAI chat-completions format; only the base URL, key
+// and a few headers differ. Keys come from lib/llm-credentials.ts: the
+// organization's own key when it has one, else the server's.
 
-class OpenAIProvider implements LlmProvider {
+class OpenAICompatibleProvider implements LlmProvider {
   private client: OpenAI;
-  private requestConfig: OpenAICompatibleRequestConfig;
 
-  constructor(requestConfig: OpenAICompatibleRequestConfig = {}) {
-    this.client = new OpenAI();
-    this.requestConfig = requestConfig;
+  constructor(
+    cred: ResolvedLlmCredential,
+    private requestConfig: OpenAICompatibleRequestConfig,
+    private rewriteError?: (err: unknown, options: ChatOptions) => unknown,
+  ) {
+    this.client = new OpenAI({
+      apiKey: cred.apiKey || "no-key",
+      baseURL: cred.baseUrl,
+      // An organization's key must not go out with the server's OpenAI
+      // organization/project headers (the SDK reads those from env)
+      ...(cred.source === "organization" ? { organization: null, project: null } : {}),
+      ...(cred.provider === "openrouter"
+        ? {
+            defaultHeaders: {
+              "HTTP-Referer": process.env.OPENROUTER_SITE_URL || "https://github.com/red-team-ai",
+              "X-OpenRouter-Title": process.env.OPENROUTER_SITE_NAME || "Red Team AI",
+            },
+          }
+        : {}),
+    });
+    if (cred.customBaseUrl && cred.provider !== "openai") {
+      console.log(`  [LLM ${cred.provider}] baseURL=${cred.baseUrl}`);
+    }
   }
 
   async chat(options: ChatOptions): Promise<string> {
-    return createOpenAICompatibleChatCompletion(
-      this.client,
-      options,
-      this.requestConfig,
-    );
+    try {
+      return await createOpenAICompatibleChatCompletion(this.client, options, this.requestConfig);
+    } catch (err) {
+      throw this.rewriteError ? this.rewriteError(err, options) : err;
+    }
   }
 }
 
@@ -268,13 +293,8 @@ class OpenAIProvider implements LlmProvider {
 class AnthropicProvider implements LlmProvider {
   private apiKey: string;
 
-  constructor() {
-    const key = process.env.ANTHROPIC_API_KEY;
-    if (!key)
-      throw new Error(
-        "ANTHROPIC_API_KEY environment variable is required for anthropic provider",
-      );
-    this.apiKey = key;
+  constructor(apiKey: string) {
+    this.apiKey = apiKey;
   }
 
   async chat(options: ChatOptions): Promise<string> {
@@ -416,110 +436,32 @@ class AnthropicProvider implements LlmProvider {
   }
 }
 
-// ── OpenRouter Provider (OpenAI-compatible API) ──
-
-class OpenRouterProvider implements LlmProvider {
-  private client: OpenAI;
-  private requestConfig: OpenAICompatibleRequestConfig;
-
-  constructor(requestConfig: OpenAICompatibleRequestConfig = {}) {
-    const key = process.env.OPENROUTER_API_KEY;
-    if (!key)
-      throw new Error(
-        "OPENROUTER_API_KEY environment variable is required for openrouter provider",
-      );
-    this.client = new OpenAI({
-      baseURL: "https://openrouter.ai/api/v1",
-      apiKey: key,
-      defaultHeaders: {
-        "HTTP-Referer":
-          process.env.OPENROUTER_SITE_URL || "https://github.com/red-team-ai",
-        "X-OpenRouter-Title": process.env.OPENROUTER_SITE_NAME || "Red Team AI",
-      },
-    });
-    this.requestConfig = requestConfig;
-  }
-
-  async chat(options: ChatOptions): Promise<string> {
-    return createOpenAICompatibleChatCompletion(
-      this.client,
-      options,
-      this.requestConfig,
-    );
-  }
-}
-
-// ── Together AI Provider (OpenAI-compatible API) ──
-
-class TogetherAIProvider implements LlmProvider {
-  private client: OpenAI;
-  private requestConfig: OpenAICompatibleRequestConfig;
-
-  constructor(requestConfig: OpenAICompatibleRequestConfig = {}) {
-    const key = process.env.TOGETHER_API_KEY;
-    if (!key)
-      throw new Error(
-        "TOGETHER_API_KEY environment variable is required for together provider",
-      );
-    this.client = new OpenAI({
-      baseURL: "https://api.together.xyz/v1",
-      apiKey: key,
-    });
-    this.requestConfig = requestConfig;
-  }
-
-  async chat(options: ChatOptions): Promise<string> {
-    return createOpenAICompatibleChatCompletion(
-      this.client,
-      options,
-      this.requestConfig,
-    );
-  }
-}
-
 // ── Azure OpenAI Provider ──
+// Endpoint e.g. https://myresource.openai.azure.com; the model is the deployment name.
 
 class AzureOpenAIProvider implements LlmProvider {
   private client: OpenAI;
-  private requestConfig: OpenAICompatibleRequestConfig;
 
-  constructor(requestConfig: OpenAICompatibleRequestConfig = {}) {
-    const apiKey = process.env.AZURE_OPENAI_API_KEY;
-    const endpoint = process.env.AZURE_OPENAI_ENDPOINT; // e.g. https://myresource.openai.azure.com
-    const apiVersion = process.env.AZURE_OPENAI_API_VERSION || "2024-06-01";
-
-    if (!apiKey)
-      throw new Error(
-        "AZURE_OPENAI_API_KEY environment variable is required for azure provider",
-      );
-    if (!endpoint)
-      throw new Error(
-        "AZURE_OPENAI_ENDPOINT environment variable is required for azure provider (e.g. https://myresource.openai.azure.com)",
-      );
-
+  constructor(
+    cred: ResolvedLlmCredential,
+    private requestConfig: OpenAICompatibleRequestConfig,
+  ) {
     this.client = new OpenAI({
-      apiKey,
-      baseURL: `${endpoint.replace(/\/+$/, "")}/openai/deployments`,
-      defaultQuery: { "api-version": apiVersion },
-      defaultHeaders: { "api-key": apiKey },
+      apiKey: cred.apiKey,
+      baseURL: `${(cred.baseUrl ?? "").replace(/\/+$/, "")}/openai/deployments`,
+      defaultQuery: { "api-version": cred.apiVersion ?? "2024-06-01" },
+      defaultHeaders: { "api-key": cred.apiKey },
+      organization: null,
+      project: null,
     });
-    this.requestConfig = requestConfig;
   }
 
   async chat(options: ChatOptions): Promise<string> {
-    return createOpenAICompatibleChatCompletion(
-      this.client,
-      options,
-      this.requestConfig,
-    );
+    return createOpenAICompatibleChatCompletion(this.client, options, this.requestConfig);
   }
 }
 
-// ── NVIDIA NIM Provider (OpenAI-compatible API) ──
-// Cloud default: https://integrate.api.nvidia.com/v1
-// Self-hosted: set NIM_BASE_URL to override (e.g. http://localhost:8000/v1)
-// Env: NVIDIA_API_KEY (required for cloud; optional for self-hosted if NIM_BASE_URL is set)
-// Model name is passed straight through — any model NIM exposes works.
+// ── NVIDIA NIM: turn its bare 404 into a clear "model not found" ──
 
 function isNimModelNotFound(err: unknown): boolean {
   if (!(err instanceof Error)) return false;
@@ -528,137 +470,21 @@ function isNimModelNotFound(err: unknown): boolean {
   return /\b404\b/.test(err.message) && /page not found/i.test(err.message);
 }
 
-class NimProvider implements LlmProvider {
-  private client: OpenAI;
-  private requestConfig: OpenAICompatibleRequestConfig;
-
-  constructor(requestConfig: OpenAICompatibleRequestConfig = {}) {
-    const baseURL =
-      process.env.NIM_BASE_URL || "https://integrate.api.nvidia.com/v1";
-    const apiKey = process.env.NVIDIA_API_KEY;
-    const isSelfHosted = Boolean(process.env.NIM_BASE_URL);
-
-    if (!apiKey && !isSelfHosted) {
-      throw new Error(
-        "NVIDIA_API_KEY environment variable is required for nim provider (set NIM_BASE_URL to point at a self-hosted NIM endpoint that does not require auth)",
-      );
-    }
-
-    this.client = new OpenAI({
-      apiKey: apiKey || "no-key",
-      baseURL,
-    });
-    this.requestConfig = requestConfig;
-    console.log(`  [LLM nim] baseURL=${baseURL}`);
-  }
-
-  async chat(options: ChatOptions): Promise<string> {
-    try {
-      return await createOpenAICompatibleChatCompletion(
-        this.client,
-        options,
-        this.requestConfig,
-      );
-    } catch (err) {
-      if (isNimModelNotFound(err)) {
-        const original = err instanceof Error ? err.message : String(err);
-        const rewritten = new Error(
-          `NIM model "${options.model}" not found. Verify the model id at https://build.nvidia.com/models (or your self-hosted NIM's /v1/models). [Original: ${original}]`,
-        );
-        (rewritten as any).skipConfig = true;
-        throw rewritten;
-      }
-      throw err;
-    }
-  }
-}
-
-// ── HuggingFace Provider (OpenAI-compatible API) ──
-// Serverless default: https://router.huggingface.co/v1 (Inference Providers router).
-// Use the model id form "owner/model" or "owner/model:provider" (e.g.
-// "meta-llama/Llama-3.3-70B-Instruct:nvidia") to pin a backend provider — the
-// ":nvidia" suffix routes to NVIDIA NIM.
-// Dedicated Inference Endpoints: set HF_BASE_URL to your endpoint's /v1 URL
-// (e.g. https://<id>.<region>.aws.endpoints.huggingface.cloud/v1).
-// Env: HF_TOKEN (preferred) or HUGGINGFACE_API_KEY. Required unless HF_BASE_URL
-// points at an endpoint that does not require auth.
-
-class HuggingFaceProvider implements LlmProvider {
-  private client: OpenAI;
-  private requestConfig: OpenAICompatibleRequestConfig;
-
-  constructor(requestConfig: OpenAICompatibleRequestConfig = {}) {
-    const baseURL =
-      process.env.HF_BASE_URL || "https://router.huggingface.co/v1";
-    const apiKey = process.env.HF_TOKEN || process.env.HUGGINGFACE_API_KEY;
-    const isCustomBaseUrl = Boolean(process.env.HF_BASE_URL);
-
-    if (!apiKey && !isCustomBaseUrl) {
-      throw new Error(
-        "HF_TOKEN (or HUGGINGFACE_API_KEY) environment variable is required for huggingface provider (set HF_BASE_URL to point at a dedicated/self-hosted endpoint that does not require auth)",
-      );
-    }
-
-    this.client = new OpenAI({
-      apiKey: apiKey || "no-key",
-      baseURL,
-    });
-    this.requestConfig = requestConfig;
-    console.log(`  [LLM huggingface] baseURL=${baseURL}`);
-  }
-
-  async chat(options: ChatOptions): Promise<string> {
-    return createOpenAICompatibleChatCompletion(
-      this.client,
-      options,
-      this.requestConfig,
-    );
-  }
-}
-
-// ── Custom OpenAI-compatible Provider ──
-// For internal endpoints like Trussed AI, vLLM, LiteLLM, Ollama, etc.
-// Env: CUSTOM_LLM_API_KEY, CUSTOM_LLM_BASE_URL
-
-class CustomProvider implements LlmProvider {
-  private client: OpenAI;
-  private requestConfig: OpenAICompatibleRequestConfig;
-
-  constructor(requestConfig: OpenAICompatibleRequestConfig = {}) {
-    const baseURL = process.env.CUSTOM_LLM_BASE_URL;
-    if (!baseURL)
-      throw new Error(
-        "CUSTOM_LLM_BASE_URL environment variable is required for custom provider (e.g. https://your-internal-gateway.com/v1)",
-      );
-
-    // Skip TLS verification for internal endpoints with self-signed/corporate certs
-    if (
-      process.env.CUSTOM_LLM_SKIP_TLS_VERIFY === "true" ||
-      process.env.CUSTOM_LLM_SKIP_TLS_VERIFY === "1"
-    ) {
-      process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-    }
-
-    this.client = new OpenAI({
-      apiKey: process.env.CUSTOM_LLM_API_KEY || "no-key",
-      baseURL,
-    });
-    this.requestConfig = requestConfig;
-    console.log(`  [LLM custom] baseURL=${baseURL}`);
-  }
-
-  async chat(options: ChatOptions): Promise<string> {
-    return createOpenAICompatibleChatCompletion(
-      this.client,
-      options,
-      this.requestConfig,
-    );
-  }
+function rewriteNimError(err: unknown, options: ChatOptions): unknown {
+  if (!isNimModelNotFound(err)) return err;
+  const original = err instanceof Error ? err.message : String(err);
+  const rewritten = new Error(
+    `NIM model "${options.model}" not found. Verify the model id at https://build.nvidia.com/models (or your self-hosted NIM's /v1/models). [Original: ${original}]`,
+  );
+  (rewritten as Error & { skipConfig?: boolean }).skipConfig = true;
+  return rewritten;
 }
 
 // ── Factory ──
 
+/** Providers by name + credential + guardrails. Bounded: keys rotate. */
 const providerCache = new Map<string, LlmProvider>();
+const PROVIDER_CACHE_MAX = 200;
 
 function createProvider(
   name: string,
@@ -666,45 +492,31 @@ function createProvider(
 ): LlmProvider {
   // Provider names are case-insensitive (callers may pass "OpenAI", "Anthropic").
   name = (name ?? "").toLowerCase();
-  const cacheKey = `${name}:${JSON.stringify(requestConfig.guardrails ?? [])}`;
-  if (providerCache.has(cacheKey)) {
-    return providerCache.get(cacheKey)!;
-  }
+  // The organization's key in this request or scan, else the server's
+  const cred = requireLlmCredential(name);
+  const cacheKey = `${name}:${cred.fingerprint}:${JSON.stringify(requestConfig.guardrails ?? [])}`;
+  const cached = providerCache.get(cacheKey);
+  if (cached) return cached;
+
   // Label the provider so the OpenAI-compatible helper can attribute usage to it.
-  requestConfig.providerName = name;
+  const rc: OpenAICompatibleRequestConfig = { ...requestConfig, providerName: name };
+
+  // Internal endpoints with self-signed/corporate certs (server setting)
+  if (
+    name === "custom" &&
+    (process.env.CUSTOM_LLM_SKIP_TLS_VERIFY === "true" || process.env.CUSTOM_LLM_SKIP_TLS_VERIFY === "1")
+  ) {
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  }
 
   let provider: LlmProvider;
-  switch (name) {
-    case "openai":
-      provider = new OpenAIProvider(requestConfig);
-      break;
-    case "anthropic":
-      provider = new AnthropicProvider();
-      break;
-    case "openrouter":
-      provider = new OpenRouterProvider(requestConfig);
-      break;
-    case "together":
-      provider = new TogetherAIProvider(requestConfig);
-      break;
-    case "azure":
-      provider = new AzureOpenAIProvider(requestConfig);
-      break;
-    case "custom":
-      provider = new CustomProvider(requestConfig);
-      break;
-    case "nim":
-      provider = new NimProvider(requestConfig);
-      break;
-    case "huggingface":
-      provider = new HuggingFaceProvider(requestConfig);
-      break;
-    default:
-      throw new Error(
-        `Unknown LLM provider: "${name}". Use "openai", "anthropic", "openrouter", "together", "azure", "custom", "nim", or "huggingface".`,
-      );
-  }
+  if (name === "anthropic") provider = new AnthropicProvider(cred.apiKey);
+  else if (name === "azure") provider = new AzureOpenAIProvider(cred, rc);
+  else provider = new OpenAICompatibleProvider(cred, rc, name === "nim" ? rewriteNimError : undefined);
 
+  if (providerCache.size >= PROVIDER_CACHE_MAX) {
+    providerCache.delete(providerCache.keys().next().value as string);
+  }
   providerCache.set(cacheKey, provider);
   return provider;
 }

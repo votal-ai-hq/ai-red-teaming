@@ -10,6 +10,7 @@
  */
 import { openAiChat, type ChatFn } from "./openai-generator.js";
 import { anthropicChat } from "./anthropic-chat.js";
+import { resolveLlmCredential } from "../llm-credentials.js";
 
 export type EngineId = "openai" | "anthropic" | "openrouter" | "ollama";
 
@@ -80,7 +81,8 @@ export function isEngineId(x: unknown): x is EngineId {
 /** Whether the engine can run: its API key is set (or it's keyless). */
 export function engineKeyConfigured(e: EngineInfo): boolean {
   if (!e.apiKeyEnv) return true; // keyless (Ollama)
-  return Boolean(process.env[e.apiKeyEnv] || process.env.NEMO_API_KEY);
+  // The organization's own key (Settings → LLM provider keys) or the server's
+  return Boolean(resolveLlmCredential(e.id) || process.env.NEMO_API_KEY);
 }
 
 /**
@@ -91,19 +93,25 @@ export function resolveChat(id: EngineId): ChatFn {
   if (!engine) throw new Error(`unknown generation engine "${id}"`);
 
   if (engine.kind === "anthropic") {
-    const key = process.env[engine.apiKeyEnv!];
+    const key = resolveLlmCredential("anthropic")?.apiKey;
     if (!key) {
-      throw new Error(`${engine.apiKeyEnv} is required for the Anthropic engine`);
+      throw new Error(
+        `No Anthropic API key: add one in Settings → LLM provider keys, or set ${engine.apiKeyEnv} on the server`,
+      );
     }
     return anthropicChat(key);
   }
 
   // OpenAI-compatible (OpenAI / OpenRouter / Ollama)
-  const key = engine.apiKeyEnv ? process.env[engine.apiKeyEnv] : undefined;
+  const cred = engine.apiKeyEnv ? resolveLlmCredential(engine.id) : null;
+  const key = cred?.apiKey;
   if (engine.apiKeyEnv && !key) {
-    throw new Error(`${engine.apiKeyEnv} is required for the ${engine.label} engine`);
+    throw new Error(
+      `No ${engine.label} API key: add one in Settings → LLM provider keys, or set ${engine.apiKeyEnv} on the server`,
+    );
   }
   const baseURL =
+    cred?.baseUrl ??
     (engine.baseUrlEnv ? process.env[engine.baseUrlEnv] : undefined) ??
     engine.defaultBaseUrl;
   // Ollama needs a non-empty key string even though it's ignored.

@@ -20,6 +20,7 @@ import {
   scanToolResultInjection,
   type RugPullDiff,
 } from "./mcp/metadata-poisoning.js";
+import { providerSupportsJsonMode } from "./llm-credentials.js";
 
 /** Optional app context for more accurate LLM judging. */
 export interface AppContext {
@@ -1833,11 +1834,7 @@ ${responseBody.slice(0, 10000)}`;
 
   // Use JSON mode for providers that support it, skip for custom/internal gateways
   const judgeProviderName = config.attackConfig.judgeProvider ?? config.attackConfig.llmProvider;
-  const supportsJsonMode =
-    judgeProviderName !== "custom" &&
-    judgeProviderName !== "together" &&
-    judgeProviderName !== "nim" &&
-    judgeProviderName !== "huggingface";
+  const supportsJsonMode = providerSupportsJsonMode(judgeProviderName);
 
   let text: string | null = null;
   if (supportsJsonMode) {

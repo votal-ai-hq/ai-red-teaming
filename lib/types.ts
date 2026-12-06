@@ -616,17 +616,17 @@ export interface Config {
     /** Number of attack categories to run in parallel (default 1 = sequential). */
     categoryParallelism?: number;
     delayBetweenRequestsMs: number;
-    llmProvider: "openai" | "anthropic" | "openrouter" | "together" | "azure" | "custom" | "nim" | "huggingface";
+    llmProvider: LlmProviderId;
     llmModel: string;
     /** Optional request-level guardrails array for attack generation LLM calls. */
     llmGuardrails?: string[];
     /** LLM provider for the judge (defaults to llmProvider if not set). */
-    judgeProvider?: "openai" | "anthropic" | "openrouter" | "together" | "azure" | "custom" | "nim" | "huggingface";
+    judgeProvider?: LlmProviderId;
     judgeModel?: string;
     /** Optional request-level guardrails array for judge LLM calls. */
     judgeGuardrails?: string[];
     /** LLM provider for the use-case and follow-up planners (defaults to llmProvider). */
-    plannerProvider?: "openai" | "anthropic" | "openrouter" | "together" | "azure" | "custom" | "nim" | "huggingface";
+    plannerProvider?: LlmProviderId;
     /** Model for the planners (defaults to llmModel when plannerProvider is unset). */
     plannerModel?: string;
     /**
@@ -935,6 +935,23 @@ export interface ReportTargetDescriptor {
 }
 
 /** Reasoning level for models that support one (see `attackConfig.plannerReasoning`). */
+/** LLM providers the attack, judge and planner models can come from (see lib/llm-credentials.ts). */
+export type LlmProviderId =
+  | "openai"
+  | "anthropic"
+  | "azure"
+  | "gemini"
+  | "mistral"
+  | "groq"
+  | "deepseek"
+  | "xai"
+  | "openrouter"
+  | "together"
+  | "fireworks"
+  | "nim"
+  | "huggingface"
+  | "custom";
+
 export type ReasoningEffort = "low" | "medium" | "high";
 
 /** Identifies the saved plan a run came from (see lib/saved-plans.ts). */

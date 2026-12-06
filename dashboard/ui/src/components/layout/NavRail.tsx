@@ -11,6 +11,7 @@ import {
   Briefcase,
   Database,
   Gauge,
+  Settings,
   ChevronsLeft,
   ChevronsRight,
 } from "lucide-react";
@@ -46,6 +47,7 @@ const NAV_SECTIONS: NavSection[] = [
     items: [
       { path: "/policies", label: "Policies", icon: Briefcase },
       { path: "/activity-log", label: "Activity Log", icon: Shield },
+      { path: "/settings", label: "Settings", icon: Settings },
     ],
   },
 ];
