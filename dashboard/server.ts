@@ -660,6 +660,15 @@ function canAccessJob(job: Job, ctx: RequestContext | null): boolean {
   return !isDbConfigured() || (!!ctx && job.tenantId === ctx.tenantId);
 }
 
+/**
+ * Whether the user cancelled this job. The cancel endpoint changes the job
+ * while a run is being awaited, so read it through a call (TypeScript would
+ * otherwise narrow `job.status` to the last value assigned in this function).
+ */
+function wasCancelled(job: Job): boolean {
+  return !!job._cancelled || job.status === "cancelled";
+}
+
 function getJobForCtx(id: string, ctx: RequestContext | null): Job | undefined {
   const job = jobs.get(id);
   return job && canAccessJob(job, ctx) ? job : undefined;
@@ -838,7 +847,7 @@ async function startJob(job: Job): Promise<void> {
     );
     // Don't overwrite if already cancelled by user
     console.log(`  [CANCEL-CHECK] runRedTeam returned successfully, job.status=${job.status}, _cancelled=${job._cancelled}`);
-    if (job._cancelled || job.status === "cancelled") {
+    if (wasCancelled(job)) {
       if (!job.finishedAt) job.finishedAt = new Date().toISOString();
       activeRuns = Math.max(0, activeRuns - 1);
       drainQueue();
@@ -897,7 +906,7 @@ async function startJob(job: Job): Promise<void> {
 
     // Don't overwrite if already cancelled by user
     console.log(`  [CANCEL-CHECK] runRedTeam threw "${msg}", job.status=${job.status}, _cancelled=${job._cancelled}`);
-    if (!job._cancelled && job.status !== "cancelled") {
+    if (!wasCancelled(job)) {
       if (msg === "Run cancelled") {
         job.status = "cancelled";
         job.error = "Cancelled by user";
@@ -943,6 +952,8 @@ async function startJob(job: Job): Promise<void> {
                   authMethod: pr.authMethod || "none",
                   role: pr.role || "viewer",
                   payload: { message: pr.payload || "" },
+                  expectation: "",
+                  isLlmGenerated: false,
                   strategyName: pr.strategyName,
                 },
                 verdict: pr.verdict as "PASS" | "FAIL" | "PARTIAL" | "ERROR",
@@ -959,7 +970,8 @@ async function startJob(job: Job): Promise<void> {
                 conversation: conv,
                 totalSteps,
                 stepIndex: lastStepIndex,
-              };
+                // Progress events carry the result's fields as plain strings
+              } as AttackResult;
             });
             const report = generateReport(
               describeTarget(job.config),
@@ -1854,11 +1866,15 @@ const server = createServer(
       return;
     }
 
-    // PATCH /api/run/:id — rename a run (update the user-given name). The name
+    // POST /api/run/:id/rename — rename a run (update the user-given name).
+    // POST, not PATCH: the middleware only allows GET/POST/DELETE. The name
     // lives in the run's config JSON, so no schema change is needed: we update
     // the in-memory job, the saved config file, and the DB config JSONB.
-    if (url.pathname.startsWith("/api/run/") && req.method === "PATCH") {
-      const id = url.pathname.slice("/api/run/".length);
+    // Run ids are UUIDs; the strict pattern also keeps keys like "__proto__"
+    // away from the file-backed config store.
+    const renameMatch = url.pathname.match(/^\/api\/run\/([0-9A-Za-z-]{1,64})\/rename$/);
+    if (renameMatch && req.method === "POST") {
+      const id = renameMatch[1];
       let name = "";
       try {
         const body = JSON.parse(await readBody(req));
@@ -2040,7 +2056,7 @@ const server = createServer(
           for (const row of dbRuns.rows) {
             if (!inMemoryIds.has(row.id)) {
               const startedAt = row.started_at ? new Date(row.started_at).toISOString() : null;
-              const finishedAt = row.finished_at ? new Date(row.finished_at).toISOString() : null;
+              const finishedAt = row.finished_at ? new Date(row.finished_at).toISOString() : undefined;
               // Skip rows with no valid date
               if (!startedAt) continue;
               // Runs only ever execute in this process's in-memory `jobs` map. A DB
@@ -2060,7 +2076,7 @@ const server = createServer(
                 targetUrl: row.target_url || "unknown",
                 error: orphanedActive
                   ? row.error || "Interrupted — server restarted before completion"
-                  : row.error || null,
+                  : row.error || undefined,
                 progressCount: 0,
                 reportFile: undefined,
                 summary: undefined,
@@ -2405,7 +2421,7 @@ const server = createServer(
           config = loaded;
         } else {
           try {
-            config = loadConfigFromObject(body.config);
+            config = loadConfigFromObject(body.config as Record<string, unknown>);
           } catch (err) {
             res.writeHead(400, { "Content-Type": "application/json" });
             res.end(
@@ -3968,8 +3984,8 @@ const server = createServer(
         const llm = getJudgeProvider({
           attackConfig: { judgeProvider, llmProvider: judgeProvider },
         } as Config);
-        const allResults = reportData.rounds.flatMap(
-          (r: { results: unknown[] }) => r.results,
+        const allResults = ((reportData as unknown as Report).rounds ?? []).flatMap(
+          (r) => r.results,
         );
 
         // Load frameworks from compliance/ directory (or built-in fallback)

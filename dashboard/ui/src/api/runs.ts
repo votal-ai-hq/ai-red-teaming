@@ -12,8 +12,8 @@ export function getRun(id: string, since = 0, includeConfig = false) {
 }
 
 export function renameRun(id: string, name: string) {
-  return apiFetch<{ runId: string; name: string | null }>(`/api/run/${id}`, {
-    method: "PATCH",
+  return apiFetch<{ runId: string; name: string | null }>(`/api/run/${encodeURIComponent(id)}/rename`, {
+    method: "POST",
     body: JSON.stringify({ name }),
   });
 }
