@@ -11,6 +11,6 @@
     "declaration": false,
     "skipLibCheck": true
   },
-  "include": ["*.ts", "lib/**/*.ts", "attacks/**/*.ts", "attacks-mcp/**/*.ts"],
+  "include": ["*.ts", "lib/**/*.ts", "attacks/**/*.ts", "attacks-mcp/**/*.ts", "dashboard/*.ts"],
   "exclude": ["node_modules", "dist"]
 }
