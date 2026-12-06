@@ -84,9 +84,43 @@ trail of exactly what was approved and sent.
 - Run mode toggle; Launch Scan's `buildConfig` adds `customAttacks` (approved
   cases only) and `customAttacksOnly` when "only these" is chosen.
 
-## Out of scope for v1 (follow-ups)
+## Re-plan from findings (v2)
+
+After a scan, **Plan follow-up** on Scan Activity opens Launch Scan with that
+scan's settings and the planner in follow-up mode. Instead of starting from a
+description, the planner reads the scan's results and plans the next round:
+
+- Where attacks got through or partly got through: deeper variants that show
+  how far the weakness goes (other data, other roles, higher impact).
+- Where the target held: different approaches (framing, multi-turn build-up,
+  another role, indirect routes) instead of repeating what was blocked.
+
+The user sees what the last scan showed (counts, a summary, where it was weak
+with result references, what held), the next-round threats and the cases, and
+reviews them exactly as in v1. The follow-up scan is named "<name> (follow-up)".
+
+### Planner (`lib/followup-planner.ts`)
+- Results are digested: every successful and partial attack first, then
+  defended ones, up to 25 per group; errors are only counted. Prompt, response
+  and judge reasoning are clipped; multi-turn results show the last exchange.
+  Each result gets a reference (R1, R2, …) the model cites.
+- Call 1 returns a review (summary, weaknesses, held) and next-round threats,
+  validated like v1; weakness evidence only keeps references the model was shown.
+- Call 2 writes cases for those threats with the relevant results as context.
+  Cases repeating a prompt from the last scan are dropped, then v1 case
+  validation and caps apply.
+- Context is the optional structured use case, else the scan's application
+  details.
+
+### API
+- `POST /api/plan/followup` `{ config, reportFile, useCase? }` → `{ plan }`
+  (v1 plan + `review`). Admin role, same rate limit as `/api/plan`. Only the
+  filename part of `reportFile` is used; the report is loaded with the caller's
+  tenant scope (404 if it isn't theirs). Never calls the target.
+
+## Out of scope (follow-ups)
 - Planning from a full code analysis or discovery round (today the planner uses
   the structured use case and target settings; the run itself still analyzes
   code and probes the target).
 - Saving and reusing plans across runs (use Datasets for that today).
-- A coverage-audit agent that re-plans gaps after a run.
+- Running follow-up rounds automatically without review (each round is approved by a person).

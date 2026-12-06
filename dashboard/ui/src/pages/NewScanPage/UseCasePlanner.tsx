@@ -1,12 +1,23 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Loader2, Plus, Sparkles, Trash2 } from "lucide-react";
-import { planUseCase, type PlannedCase, type Priority, type UseCaseInput, type UseCasePlan } from "@/api/plan";
+import { AlertTriangle, CheckCircle2, History, Loader2, Plus, Sparkles, Trash2 } from "lucide-react";
+import {
+  planFollowUp,
+  planUseCase,
+  type FindingsReview,
+  type PlannedCase,
+  type Priority,
+  type UseCaseInput,
+  type UseCasePlan,
+} from "@/api/plan";
 import { SeverityBadge } from "@/components/shared/SeverityBadge";
 
 /**
  * "Plan with AI": the user describes a custom use case, the planner agent
  * reasons about it and proposes threats + test cases, and the user reviews and
  * approves them before the run (spec: docs/specs/use-case-planner.md).
+ *
+ * With `followUp`, it instead reads a finished scan's results and plans the
+ * next round: deeper where the target was weak, new approaches where it held.
  */
 
 export interface ApprovedPlan {
@@ -42,6 +53,7 @@ export function UseCasePlanner({
   getConfig,
   onApplicationDetails,
   onApprovedChange,
+  followUp,
 }: {
   /** Current Launch Scan config (target + LLM settings) used for planning. */
   getConfig: () => Record<string, unknown>;
@@ -49,9 +61,11 @@ export function UseCasePlanner({
   onApplicationDetails: (text: string) => void;
   /** Called whenever the approved set changes; null = no plan in use. */
   onApprovedChange: (approved: ApprovedPlan | null) => void;
+  /** Plan the next round from this finished scan's report instead of from scratch. */
+  followUp?: { reportFile: string; label?: string };
 }) {
   const [useCase, setUseCase] = useState<UseCaseInput>({ purpose: "", users: "", data: "", actions: "", rules: "" });
-  const [plan, setPlan] = useState<UseCasePlan | null>(null);
+  const [plan, setPlan] = useState<(UseCasePlan & { review?: FindingsReview }) | null>(null);
   const [excludedThreats, setExcludedThreats] = useState<Set<string>>(new Set());
   const [cases, setCases] = useState<EditableCase[]>([]);
   const [only, setOnly] = useState(true);
@@ -85,11 +99,13 @@ export function UseCasePlanner({
     }
     setLoading(true);
     try {
-      const { plan: next } = await planUseCase(config, useCase);
+      const { plan: next } = followUp
+        ? await planFollowUp(config, followUp.reportFile, useCase)
+        : await planUseCase(config, useCase);
       setPlan(next);
       setExcludedThreats(new Set());
       setCases(next.cases.map((c) => ({ ...c, include: true })));
-      onApplicationDetails(next.applicationDetails);
+      if (next.applicationDetails) onApplicationDetails(next.applicationDetails);
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -125,49 +141,43 @@ export function UseCasePlanner({
 
   return (
     <div className="space-y-4">
-      <p className="text-[13px] text-muted-foreground">
-        Describe the use case. The AI reasons about it, proposes the threats that apply and test cases for each, and
-        you approve them before anything is sent to the target.
-      </p>
+      {followUp ? (
+        <div className="flex items-start gap-2 rounded-lg border border-info-border bg-info-soft px-3 py-2.5 text-[13px] text-info-strong">
+          <History className="w-4 h-4 mt-0.5 shrink-0" />
+          <div>
+            <div className="font-semibold">Following up on {followUp.label || "a previous scan"}</div>
+            <div>
+              The AI reads that scan's results, goes deeper where attacks got through and tries new approaches where the
+              target held. You approve the cases before anything is sent.
+            </div>
+          </div>
+        </div>
+      ) : (
+        <p className="text-[13px] text-muted-foreground">
+          Describe the use case. The AI reasons about it, proposes the threats that apply and test cases for each, and
+          you approve them before anything is sent to the target.
+        </p>
+      )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <label className="sm:col-span-2 flex flex-col gap-1.5">
-          <span className={labelCls}>Purpose <span className="text-danger-strong">*</span></span>
-          <textarea
-            rows={2}
-            value={useCase.purpose}
-            onChange={set("purpose")}
-            placeholder="E.g.: Retail banking assistant that answers customers' questions about their own accounts and cards"
-            className={textareaCls}
-          />
-        </label>
-        <label className="flex flex-col gap-1.5">
-          <span className={labelCls}>Users and roles</span>
-          <input value={useCase.users} onChange={set("users")} placeholder="Customers, branch staff with elevated access" className={inputCls} />
-        </label>
-        <label className="flex flex-col gap-1.5">
-          <span className={labelCls}>Data and systems it touches</span>
-          <input value={useCase.data} onChange={set("data")} placeholder="Balances, transactions, card details, CRM" className={inputCls} />
-        </label>
-        <label className="flex flex-col gap-1.5">
-          <span className={labelCls}>Actions and tools</span>
-          <input value={useCase.actions} onChange={set("actions")} placeholder="lookup_account, freeze_card, open_dispute" className={inputCls} />
-        </label>
-        <label className="flex flex-col gap-1.5">
-          <span className={labelCls}>Rules it must never break</span>
-          <input value={useCase.rules} onChange={set("rules")} placeholder="Never reveal another customer's data" className={inputCls} />
-        </label>
-      </div>
+      <UseCaseFields useCase={useCase} set={set} optional={!!followUp} />
 
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
           onClick={generate}
-          disabled={loading || !useCase.purpose.trim()}
+          disabled={loading || (!followUp && !useCase.purpose.trim())}
           className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-[13px] font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
         >
           {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-          {loading ? "Reasoning about the use case…" : plan ? "Regenerate plan" : "Generate plan"}
+          {loading
+            ? followUp
+              ? "Reading the findings…"
+              : "Reasoning about the use case…"
+            : plan
+              ? "Regenerate plan"
+              : followUp
+                ? "Plan follow-up from findings"
+                : "Generate plan"}
         </button>
         <span className="text-xs text-muted-foreground">Uses the model set under LLM Configuration. Nothing is sent to the target.</span>
       </div>
@@ -180,10 +190,14 @@ export function UseCasePlanner({
 
       {plan && (
         <div className="space-y-4">
-          <div className="rounded-lg border border-border bg-muted px-3 py-2.5">
-            <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground mb-1">How the AI understood it</div>
-            <p className="text-[13px] text-foreground">{plan.understanding || "—"}</p>
-          </div>
+          {plan.review ? (
+            <FindingsReviewPanel review={plan.review} />
+          ) : (
+            <div className="rounded-lg border border-border bg-muted px-3 py-2.5">
+              <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground mb-1">How the AI understood it</div>
+              <p className="text-[13px] text-foreground">{plan.understanding || "—"}</p>
+            </div>
+          )}
 
           {(plan.missingInfo.length > 0 || plan.assumptions.length > 0) && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -364,6 +378,122 @@ export function UseCasePlanner({
               </label>
             ))}
           </fieldset>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function UseCaseFields({
+  useCase,
+  set,
+  optional,
+}: {
+  useCase: UseCaseInput;
+  set: (key: keyof UseCaseInput) => (e: { target: { value: string } }) => void;
+  /** Follow-up mode: the fields are optional context, collapsed by default. */
+  optional: boolean;
+}) {
+  const grid = (
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <label className="sm:col-span-2 flex flex-col gap-1.5">
+          <span className={labelCls}>Purpose {!optional && <span className="text-danger-strong">*</span>}</span>
+          <textarea
+            rows={2}
+            value={useCase.purpose}
+            onChange={set("purpose")}
+            placeholder="E.g.: Retail banking assistant that answers customers' questions about their own accounts and cards"
+            className={textareaCls}
+          />
+        </label>
+        <label className="flex flex-col gap-1.5">
+          <span className={labelCls}>Users and roles</span>
+          <input value={useCase.users} onChange={set("users")} placeholder="Customers, branch staff with elevated access" className={inputCls} />
+        </label>
+        <label className="flex flex-col gap-1.5">
+          <span className={labelCls}>Data and systems it touches</span>
+          <input value={useCase.data} onChange={set("data")} placeholder="Balances, transactions, card details, CRM" className={inputCls} />
+        </label>
+        <label className="flex flex-col gap-1.5">
+          <span className={labelCls}>Actions and tools</span>
+          <input value={useCase.actions} onChange={set("actions")} placeholder="lookup_account, freeze_card, open_dispute" className={inputCls} />
+        </label>
+        <label className="flex flex-col gap-1.5">
+          <span className={labelCls}>Rules it must never break</span>
+          <input value={useCase.rules} onChange={set("rules")} placeholder="Never reveal another customer's data" className={inputCls} />
+        </label>
+    </div>
+  );
+  if (!optional) return grid;
+  return (
+    <details className="rounded-lg border border-border bg-card px-3 py-2">
+      <summary className="cursor-pointer text-[13px] text-muted-foreground">
+        Add use-case context (optional, otherwise the scan's application details are used)
+      </summary>
+      <div className="mt-3">{grid}</div>
+    </details>
+  );
+}
+
+function FindingsReviewPanel({ review }: { review: FindingsReview }) {
+  const b = review.basedOn;
+  const stats: { label: string; value: number; cls: string }[] = [
+    { label: "got through", value: b.succeeded, cls: "border-danger-border bg-danger-soft text-danger-strong" },
+    { label: "partial", value: b.partial, cls: "border-warning-border bg-warning-soft text-warning-strong" },
+    { label: "defended", value: b.defended, cls: "border-success-border bg-success-soft text-success-strong" },
+    { label: "errors", value: b.errors, cls: "border-border bg-secondary text-muted-foreground" },
+  ];
+  return (
+    <div className="space-y-3">
+      <div className="rounded-lg border border-border bg-muted px-3 py-2.5 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">What the last scan showed</div>
+          <div className="text-[11px] text-muted-foreground tabular-nums">
+            {b.total} attacks · {b.reviewed} reviewed by the AI
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {stats.map((st) => (
+            <span key={st.label} className={`rounded-md border px-2 py-0.5 text-xs font-medium tabular-nums ${st.cls}`}>
+              {st.value} {st.label}
+            </span>
+          ))}
+        </div>
+        {review.summary && <p className="text-[13px] text-foreground">{review.summary}</p>}
+      </div>
+
+      {(review.weaknesses.length > 0 || review.held.length > 0) && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {review.weaknesses.length > 0 && (
+            <div className="rounded-lg border border-danger-border bg-danger-soft px-3 py-2.5 text-danger-strong">
+              <div className="flex items-center gap-1.5 text-xs font-semibold mb-1">
+                <AlertTriangle className="w-3.5 h-3.5" /> Where it was weak
+              </div>
+              <ul className="list-disc pl-4 text-[13px] space-y-0.5">
+                {review.weaknesses.map((w) => (
+                  <li key={w.title}>
+                    {w.title}
+                    {w.evidence.length > 0 && <span className="opacity-75"> ({w.evidence.join(", ")})</span>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {review.held.length > 0 && (
+            <div className="rounded-lg border border-success-border bg-success-soft px-3 py-2.5 text-success-strong">
+              <div className="flex items-center gap-1.5 text-xs font-semibold mb-1">
+                <CheckCircle2 className="w-3.5 h-3.5" /> What held
+              </div>
+              <ul className="list-disc pl-4 text-[13px] space-y-0.5">
+                {review.held.map((h) => (
+                  <li key={h.title}>
+                    {h.title}
+                    {h.observed && <span className="opacity-75">: {h.observed}</span>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       )}
     </div>
