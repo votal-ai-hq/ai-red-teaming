@@ -21,6 +21,11 @@ const PERMISSIONS: RoutePermission[] = [
   // Use-case planner: calls the LLM (cost), so admin like starting a run.
   { method: "POST", pattern: /^\/api\/plan$/, roles: ["admin"] },
   { method: "POST", pattern: /^\/api\/plan\/followup$/, roles: ["admin"] },
+  // Saved plans and starter templates: everyone can browse, admins change them
+  { method: "GET", pattern: /^\/api\/plan-templates$/, roles: ["admin", "viewer"] },
+  { method: "GET", pattern: /^\/api\/plans(\/[^/]+)?$/, roles: ["admin", "viewer"] },
+  { method: "POST", pattern: /^\/api\/plans(\/[^/]+)?$/, roles: ["admin"] },
+  { method: "DELETE", pattern: /^\/api\/plans\/[^/]+$/, roles: ["admin"] },
   { method: "DELETE", pattern: /^\/api\/run\//, roles: ["admin"] },
   { method: "GET", pattern: /^\/api\/run\//, roles: ["admin", "viewer"] },
   { method: "GET", pattern: /^\/api\/runs$/, roles: ["admin", "viewer"] },

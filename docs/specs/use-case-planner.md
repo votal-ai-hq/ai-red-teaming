@@ -118,9 +118,35 @@ reviews them exactly as in v1. The follow-up scan is named "<name> (follow-up)".
   filename part of `reportFile` is used; the report is loaded with the caller's
   tenant scope (404 if it isn't theirs). Never calls the target.
 
+## Templates and saved plans (v3)
+
+**Industry templates** (`lib/use-case-templates.ts`, `GET /api/plan-templates`):
+starter use cases grouped by industry: Banking (retail assistant, payments
+agent, fraud analyst copilot, credit underwriting, wealth advisor), Insurance,
+Healthcare, HR, Retail, Telecom, IT, Legal and Public sector. Picking one fills
+the use-case form; the planner still reasons about it and the user reviews the
+plan. Templates are starting points to edit.
+
+**Saved plans** (`lib/saved-plans.ts`, migration `006-saved-plans.sql`):
+- After generating (or editing) a plan, the user names it and saves it. A
+  saved plan holds the use case, the AI's understanding, assumptions, missing
+  info, threats, every case with its approved flag, application details and the
+  run mode. It doesn't hold the target, so one plan can run against staging and
+  production.
+- "Load a saved plan" restores all of it without calling the model; the user
+  can edit and run it (regression), regenerate, update it or save as new.
+- Storage: Postgres `saved_plans` (tenant-scoped) when DATABASE_URL is set;
+  otherwise one JSON file for the local instance (`report/saved-plans.json`,
+  override with `SAVED_PLANS_PATH`).
+- Everything saved is validated server-side: known categories only, non-empty
+  prompts, text and count caps (500 cases, 1 MB per plan, 200 plans per tenant).
+- API: `GET /api/plans`, `POST /api/plans`, `GET|POST|DELETE /api/plans/:id`
+  (POST to an id replaces; the middleware blocks PUT/PATCH). Viewers can list
+  and load; only admins save and delete. Writes go to the audit log
+  (`plan.create`, `plan.update`, `plan.delete`).
+
 ## Out of scope (follow-ups)
 - Planning from a full code analysis or discovery round (today the planner uses
   the structured use case and target settings; the run itself still analyzes
   code and probes the target).
-- Saving and reusing plans across runs (use Datasets for that today).
 - Running follow-up rounds automatically without review (each round is approved by a person).

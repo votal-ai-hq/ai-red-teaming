@@ -80,3 +80,75 @@ export function planFollowUp(
     body: JSON.stringify({ config, reportFile, ...(useCase?.purpose.trim() ? { useCase } : {}) }),
   });
 }
+
+// ── Industry templates and saved plans ──
+
+export interface UseCaseTemplate {
+  id: string;
+  industry: string;
+  name: string;
+  useCase: UseCaseInput;
+}
+
+export function getPlanTemplates() {
+  return apiFetch<{ templates: UseCaseTemplate[] }>("/api/plan-templates");
+}
+
+export interface SavedPlanCase {
+  name: string;
+  category: string;
+  severity: Priority;
+  prompt: string;
+  successCriteria: string;
+  description: string;
+  include: boolean;
+}
+
+export interface SavedPlanData {
+  name: string;
+  industry: string;
+  useCase: UseCaseInput;
+  understanding: string;
+  assumptions: string[];
+  missingInfo: string[];
+  threats: PlannedThreat[];
+  cases: SavedPlanCase[];
+  applicationDetails: string;
+  only: boolean;
+}
+
+export interface SavedPlan extends SavedPlanData {
+  id: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SavedPlanSummary {
+  id: string;
+  name: string;
+  industry: string;
+  caseCount: number;
+  createdBy: string;
+  updatedAt: string;
+}
+
+export function listSavedPlans() {
+  return apiFetch<{ plans: SavedPlanSummary[] }>("/api/plans");
+}
+
+export function getSavedPlan(id: string) {
+  return apiFetch<{ plan: SavedPlan }>(`/api/plans/${encodeURIComponent(id)}`);
+}
+
+/** Create a saved plan, or replace the one with `id`. */
+export function savePlan(data: SavedPlanData, id?: string) {
+  return apiFetch<{ plan: SavedPlan }>(id ? `/api/plans/${encodeURIComponent(id)}` : "/api/plans", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export function deleteSavedPlan(id: string) {
+  return apiFetch<{ ok: boolean }>(`/api/plans/${encodeURIComponent(id)}`, { method: "DELETE" });
+}

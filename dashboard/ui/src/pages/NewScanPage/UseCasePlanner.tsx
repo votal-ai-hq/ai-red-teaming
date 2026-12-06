@@ -1,8 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, History, Loader2, Plus, Sparkles, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertTriangle, CheckCircle2, FolderOpen, History, Loader2, Plus, Save, Sparkles, Trash2 } from "lucide-react";
 import {
+  deleteSavedPlan,
+  getPlanTemplates,
+  getSavedPlan,
+  listSavedPlans,
   planFollowUp,
   planUseCase,
+  savePlan,
+  type SavedPlanSummary,
+  type UseCaseTemplate,
   type FindingsReview,
   type PlannedCase,
   type Priority,
@@ -72,6 +79,107 @@ export function UseCasePlanner({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Starting points and saving
+  const [templates, setTemplates] = useState<UseCaseTemplate[]>([]);
+  const [savedPlans, setSavedPlans] = useState<SavedPlanSummary[]>([]);
+  const [industry, setIndustry] = useState("");
+  /** The saved plan currently loaded (Save updates it). */
+  const [savedRef, setSavedRef] = useState<{ id: string; name: string; updatedAt: string } | null>(null);
+  const [saveName, setSaveName] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const refreshSaved = useCallback(() => {
+    listSavedPlans()
+      .then((r) => setSavedPlans(r.plans))
+      .catch(() => setSavedPlans([]));
+  }, []);
+
+  useEffect(() => {
+    getPlanTemplates()
+      .then((r) => setTemplates(r.templates))
+      .catch(() => setTemplates([]));
+    refreshSaved();
+  }, [refreshSaved]);
+
+  const applyTemplate = (id: string) => {
+    const t = templates.find((x) => x.id === id);
+    if (!t) return;
+    setUseCase({ users: "", data: "", actions: "", rules: "", ...t.useCase });
+    setIndustry(t.industry);
+    setSaveName(t.name);
+  };
+
+  const loadSaved = async (id: string) => {
+    setError(null);
+    setSaveMsg(null);
+    try {
+      const { plan: sp } = await getSavedPlan(id);
+      setUseCase({ users: "", data: "", actions: "", rules: "", ...sp.useCase });
+      setPlan({
+        understanding: sp.understanding,
+        assumptions: sp.assumptions,
+        missingInfo: sp.missingInfo,
+        threats: sp.threats,
+        cases: [],
+        dropped: [],
+        applicationDetails: sp.applicationDetails,
+      });
+      setExcludedThreats(new Set());
+      setCases(sp.cases.map((c, i) => ({ ...c, id: `saved-${i + 1}` })));
+      setOnly(sp.only);
+      setIndustry(sp.industry);
+      setSaveName(sp.name);
+      setSavedRef({ id: sp.id, name: sp.name, updatedAt: sp.updatedAt });
+      if (sp.applicationDetails) onApplicationDetails(sp.applicationDetails);
+    } catch (err) {
+      setError(errorText(err));
+    }
+  };
+
+  const removeSaved = async (id: string) => {
+    const target = savedPlans.find((p) => p.id === id);
+    if (!target || !window.confirm(`Delete the saved plan "${target.name}"? This can't be undone.`)) return;
+    try {
+      await deleteSavedPlan(id);
+      if (savedRef?.id === id) setSavedRef(null);
+      refreshSaved();
+    } catch (err) {
+      setError(errorText(err));
+    }
+  };
+
+  const save = async (asNew: boolean) => {
+    if (!plan) return;
+    setSaving(true);
+    setSaveMsg(null);
+    try {
+      const { plan: sp } = await savePlan(
+        {
+          name: saveName.trim(),
+          industry,
+          useCase,
+          understanding: plan.understanding,
+          assumptions: plan.assumptions,
+          missingInfo: plan.missingInfo,
+          // Excluded threats and their cases are kept but saved as not approved
+          threats: plan.threats,
+          cases: cases.map(({ id: _id, ...c }) => ({ ...c, include: c.include && !excludedThreats.has(c.category) })),
+          applicationDetails: plan.applicationDetails,
+          only,
+        },
+        asNew ? undefined : savedRef?.id,
+      );
+      setSavedRef({ id: sp.id, name: sp.name, updatedAt: sp.updatedAt });
+      setSaveMsg({ ok: true, text: asNew || !savedRef ? `Saved as "${sp.name}"` : `Updated "${sp.name}"` });
+      refreshSaved();
+    } catch (err) {
+      setSaveMsg({ ok: false, text: errorText(err) });
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const set = (key: keyof UseCaseInput) => (e: { target: { value: string } }) =>
     setUseCase((u) => ({ ...u, [key]: e.target.value }));
 
@@ -105,6 +213,9 @@ export function UseCasePlanner({
       setPlan(next);
       setExcludedThreats(new Set());
       setCases(next.cases.map((c) => ({ ...c, include: true })));
+      setSavedRef(null);
+      setSaveMsg(null);
+      if (!saveName.trim()) setSaveName(useCase.purpose.trim().slice(0, 60));
       if (next.applicationDetails) onApplicationDetails(next.applicationDetails);
     } catch (err) {
       setError(errorText(err));
@@ -157,6 +268,17 @@ export function UseCasePlanner({
           Describe the use case. The AI reasons about it, proposes the threats that apply and test cases for each, and
           you approve them before anything is sent to the target.
         </p>
+      )}
+
+      {!followUp && (templates.length > 0 || savedPlans.length > 0) && (
+        <StartFrom
+          templates={templates}
+          savedPlans={savedPlans}
+          onTemplate={applyTemplate}
+          onSaved={loadSaved}
+          onDeleteSaved={removeSaved}
+          savedRef={savedRef}
+        />
       )}
 
       <UseCaseFields useCase={useCase} set={set} optional={!!followUp} />
@@ -378,6 +500,43 @@ export function UseCasePlanner({
               </label>
             ))}
           </fieldset>
+
+          <div className="flex flex-wrap items-end gap-2 rounded-lg border border-border bg-muted px-3 py-2.5">
+            <label className="flex min-w-[220px] flex-1 flex-col gap-1">
+              <span className={labelCls}>Save this plan for reuse</span>
+              <input
+                value={saveName}
+                onChange={(e) => setSaveName(e.target.value)}
+                placeholder="Plan name, e.g. Retail banking assistant — Q3 regression"
+                maxLength={120}
+                className={inputCls}
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => save(false)}
+              disabled={saving || !saveName.trim() || cases.length === 0}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-[13px] font-medium hover:bg-secondary disabled:opacity-50"
+            >
+              {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+              {savedRef ? "Update saved plan" : "Save plan"}
+            </button>
+            {savedRef && (
+              <button
+                type="button"
+                onClick={() => save(true)}
+                disabled={saving || !saveName.trim() || cases.length === 0}
+                className="inline-flex h-8 items-center rounded-lg px-2 text-[13px] font-medium text-primary hover:bg-accent disabled:opacity-50"
+              >
+                Save as new
+              </button>
+            )}
+            {saveMsg && (
+              <span role="status" className={`w-full text-xs ${saveMsg.ok ? "text-success-strong" : "text-danger-strong"}`}>
+                {saveMsg.text}
+              </span>
+            )}
+          </div>
         </div>
       )}
     </div>
@@ -494,6 +653,90 @@ function FindingsReviewPanel({ review }: { review: FindingsReview }) {
               </ul>
             </div>
           )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function StartFrom({
+  templates,
+  savedPlans,
+  onTemplate,
+  onSaved,
+  onDeleteSaved,
+  savedRef,
+}: {
+  templates: UseCaseTemplate[];
+  savedPlans: SavedPlanSummary[];
+  onTemplate: (id: string) => void;
+  onSaved: (id: string) => void;
+  onDeleteSaved: (id: string) => void;
+  savedRef: { id: string; name: string; updatedAt: string } | null;
+}) {
+  const industries = [...new Set(templates.map((t) => t.industry))];
+  const selectCls = `${fieldCls} h-8 pr-7`;
+  return (
+    <div className="space-y-2 rounded-lg border border-border bg-muted px-3 py-2.5">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {templates.length > 0 && (
+          <label className="flex flex-col gap-1">
+            <span className={labelCls}>Start from an industry template</span>
+            <select
+              value=""
+              onChange={(e) => e.target.value && onTemplate(e.target.value)}
+              aria-label="Industry template"
+              className={selectCls}
+            >
+              <option value="">Choose a template…</option>
+              {industries.map((ind) => (
+                <optgroup key={ind} label={ind}>
+                  {templates
+                    .filter((t) => t.industry === ind)
+                    .map((t) => (
+                      <option key={t.id} value={t.id}>{t.name}</option>
+                    ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+        )}
+        <div className="flex flex-col gap-1">
+          <span className={labelCls}>Or load a saved plan</span>
+          <div className="flex gap-1.5">
+            <select
+              value={savedRef?.id ?? ""}
+              onChange={(e) => e.target.value && onSaved(e.target.value)}
+              aria-label="Saved plan"
+              disabled={savedPlans.length === 0}
+              className={selectCls}
+            >
+              <option value="">{savedPlans.length === 0 ? "No saved plans yet" : "Choose a saved plan…"}</option>
+              {savedPlans.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} · {p.caseCount} case{p.caseCount === 1 ? "" : "s"}
+                  {p.industry ? ` · ${p.industry}` : ""}
+                </option>
+              ))}
+            </select>
+            {savedRef && (
+              <button
+                type="button"
+                onClick={() => onDeleteSaved(savedRef.id)}
+                aria-label={`Delete saved plan ${savedRef.name}`}
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground hover:bg-danger-soft hover:text-danger-strong"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+      {savedRef && (
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <FolderOpen className="w-3.5 h-3.5" />
+          Loaded "{savedRef.name}", last saved {new Date(savedRef.updatedAt).toLocaleString()}. Edit and run it, or
+          regenerate to plan again.
         </div>
       )}
     </div>
