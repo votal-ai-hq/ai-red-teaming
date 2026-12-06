@@ -3,13 +3,22 @@ import type { AttackResult, Config, Report, Verdict } from "../lib/types.js";
 
 const replies: string[] = [];
 const prompts: string[] = [];
+const calls: { model: string; maxTokens?: number; reasoningEffort?: string }[] = [];
 vi.mock("../lib/llm-provider.js", () => ({
-  getLlmProvider: () => ({
-    chat: vi.fn(async (opts: { messages: { content: string }[] }) => {
-      prompts.push(opts.messages[0].content);
-      return replies.shift() ?? "";
-    }),
+  // Planner model resolution is tested in llm-reasoning.test.ts
+  getPlannerLlm: (config: Config) => ({
+    llm: {
+      chat: vi.fn(async (opts: { model: string; maxTokens?: number; reasoningEffort?: string; messages: { content: string }[] }) => {
+        prompts.push(opts.messages[0].content);
+        calls.push({ model: opts.model, maxTokens: opts.maxTokens, reasoningEffort: opts.reasoningEffort });
+        return replies.shift() ?? "";
+      }),
+    },
+    provider: config.attackConfig.plannerProvider ?? config.attackConfig.llmProvider,
+    model: config.attackConfig.plannerModel || config.attackConfig.llmModel,
+    reasoningEffort: config.attackConfig.plannerReasoning,
   }),
+  modelMayReason: (_provider: string, model: string) => /^(gpt-5|o3)/.test(model),
 }));
 
 import { digestReport, planFollowUp, FOLLOWUP_LIMITS } from "../lib/followup-planner.js";
@@ -78,6 +87,7 @@ const casesReply = JSON.stringify([
 beforeEach(() => {
   replies.length = 0;
   prompts.length = 0;
+  calls.length = 0;
 });
 
 describe("follow-up planner", () => {

@@ -367,6 +367,10 @@ export default function NewScanPage() {
   const [llmModel, setLlmModel] = useState("gpt-4o");
   const [judgeProvider, setJudgeProvider] = useState("");
   const [judgeModel, setJudgeModel] = useState("");
+  // "Plan with AI" model (defaults to the attack LLM) and how hard it reasons
+  const [plannerProvider, setPlannerProvider] = useState("");
+  const [plannerModel, setPlannerModel] = useState("");
+  const [plannerReasoning, setPlannerReasoning] = useState<"" | "low" | "medium" | "high">("");
 
   // ── Toggles ──
   const [enableLlmGeneration, setEnableLlmGeneration] = useState(true);
@@ -533,6 +537,11 @@ export default function NewScanPage() {
     if (atk?.llmModel) setLlmModel(String(atk.llmModel));
     if (atk?.judgeProvider) setJudgeProvider(String(atk.judgeProvider));
     if (atk?.judgeModel) setJudgeModel(String(atk.judgeModel));
+    if (atk?.plannerProvider) setPlannerProvider(String(atk.plannerProvider));
+    if (atk?.plannerModel) setPlannerModel(String(atk.plannerModel));
+    if (atk?.plannerReasoning === "low" || atk?.plannerReasoning === "medium" || atk?.plannerReasoning === "high") {
+      setPlannerReasoning(atk.plannerReasoning);
+    }
     if (atk?.attackMode) setAttackMode(String(atk.attackMode));
     if (atk?.strategiesPerRound) setStrategiesPerRound(Number(atk.strategiesPerRound));
     if (atk?.attacksPerStrategy) setAttacksPerStrategy(Number(atk.attacksPerStrategy));
@@ -722,6 +731,9 @@ export default function NewScanPage() {
         llmModel,
         ...(judgeProvider ? { judgeProvider } : {}),
         ...(judgeModel ? { judgeModel } : {}),
+        ...(plannerProvider ? { plannerProvider } : {}),
+        ...(plannerModel.trim() ? { plannerModel: plannerModel.trim() } : {}),
+        ...(plannerReasoning ? { plannerReasoning } : {}),
         enableLlmGeneration,
         includeSeedAttacks,
         enableMultiTurnGeneration: enableMultiTurn,
@@ -2028,6 +2040,37 @@ export default function NewScanPage() {
                     placeholder="Same as attack model"
                     className={inputCls}
                   />
+                </FieldRow>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <FieldRow label="Planner Provider" hint={'Used by "Plan with AI"'}>
+                  <select value={plannerProvider} onChange={(e) => setPlannerProvider(e.target.value)} className={selectCls}>
+                    <option value="">Same as attack provider</option>
+                    {LLM_PROVIDERS.map((p) => (
+                      <option key={p.value} value={p.value}>{p.label}</option>
+                    ))}
+                  </select>
+                </FieldRow>
+                <FieldRow label="Planner Model" hint={plannerProvider ? "Required with a planner provider" : "Defaults to attack model if empty"}>
+                  <input
+                    type="text"
+                    value={plannerModel}
+                    onChange={(e) => setPlannerModel(e.target.value)}
+                    placeholder={plannerProvider === "anthropic" ? "claude-opus-5-5" : plannerProvider ? "model name" : "Same as attack model"}
+                    className={inputCls}
+                  />
+                </FieldRow>
+                <FieldRow label="Planner Reasoning" hint="Reasoning models only (gpt-5, o-series, Claude 4.6+)">
+                  <select
+                    value={plannerReasoning}
+                    onChange={(e) => setPlannerReasoning(e.target.value as typeof plannerReasoning)}
+                    className={selectCls}
+                  >
+                    <option value="">Provider default</option>
+                    <option value="low">Low (faster, cheaper)</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High (deeper plans)</option>
+                  </select>
                 </FieldRow>
               </div>
             </div>

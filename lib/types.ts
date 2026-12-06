@@ -625,6 +625,17 @@ export interface Config {
     judgeModel?: string;
     /** Optional request-level guardrails array for judge LLM calls. */
     judgeGuardrails?: string[];
+    /** LLM provider for the use-case and follow-up planners (defaults to llmProvider). */
+    plannerProvider?: "openai" | "anthropic" | "openrouter" | "together" | "azure" | "custom" | "nim" | "huggingface";
+    /** Model for the planners (defaults to llmModel when plannerProvider is unset). */
+    plannerModel?: string;
+    /**
+     * How hard the planner model reasons. Sent to reasoning models only:
+     * OpenAI/Azure gpt-5 and o-series (`reasoning_effort`) and Claude 4.6 and
+     * later (`output_config.effort` with adaptive thinking). Unset = the
+     * provider's default.
+     */
+    plannerReasoning?: ReasoningEffort;
     enableLlmGeneration: boolean;
     /** Include built-in seed attacks on round 1. Default: true. */
     includeSeedAttacks?: boolean;
@@ -922,6 +933,9 @@ export interface ReportTargetDescriptor {
   llmModel?: string;
   llmProvider?: string;
 }
+
+/** Reasoning level for models that support one (see `attackConfig.plannerReasoning`). */
+export type ReasoningEffort = "low" | "medium" | "high";
 
 /** Identifies the saved plan a run came from (see lib/saved-plans.ts). */
 export interface SavedPlanTag {

@@ -12,7 +12,7 @@
  * `config.customAttacks`.
  */
 
-import { getLlmProvider } from "./llm-provider.js";
+import { getPlannerLlm } from "./llm-provider.js";
 import { parseJsonArrayFromLlmResponse } from "./parse-llm-json-array.js";
 import type { AttackResult, Config, Report, Verdict } from "./types.js";
 import {
@@ -20,6 +20,7 @@ import {
   clamp,
   parseJsonObjectFromLlmResponse,
   PLAN_LIMITS,
+  plannerTokenRoom,
   str,
   strList,
   validateCases,
@@ -235,15 +236,16 @@ export async function planFollowUp(
   const maxThreats = clamp(opts.maxThreats, 6, PLAN_LIMITS.maxThreats);
   const casesPerThreat = clamp(opts.casesPerThreat, 3, PLAN_LIMITS.casesPerThreat);
   const basedOn = { reportFile, ...counts, reviewed: digests.length };
-  const llm = getLlmProvider(config);
-  const model = config.attackConfig.llmModel;
+  const { llm, provider, model, reasoningEffort } = getPlannerLlm(config);
+  const room = plannerTokenRoom(provider, model);
 
   const reviewText = await llm.chat({
     phase: "planning",
     model,
     messages: [{ role: "user", content: reviewPrompt(config, digests, basedOn, opts.useCase, maxThreats) }],
     temperature: 0.4,
-    maxTokens: 4096,
+    maxTokens: room(4096),
+    reasoningEffort,
   });
   const raw = parseJsonObjectFromLlmResponse(reviewText);
   const plan = validatePlan(raw, allowedCategories(config), maxThreats);
@@ -257,7 +259,8 @@ export async function planFollowUp(
     model,
     messages: [{ role: "user", content: followUpCasesPrompt(config, plan.threats, digests, opts.useCase, casesPerThreat) }],
     temperature: 0.8,
-    maxTokens: 8192,
+    maxTokens: room(8192),
+    reasoningEffort,
   });
   const rows = parseJsonArrayFromLlmResponse<Record<string, unknown>>(casesText).filter((r) => r && typeof r === "object");
 
@@ -282,6 +285,7 @@ export async function planFollowUp(
     cases,
     dropped: [...plan.dropped, ...repeated, ...dropped],
     applicationDetails: opts.useCase?.purpose ? useCaseToApplicationDetails(opts.useCase) : str(config.target.applicationDetails),
+    plannedWith: { provider, model, ...(reasoningEffort ? { reasoning: reasoningEffort } : {}) },
     review: { basedOn, ...review },
   };
 }

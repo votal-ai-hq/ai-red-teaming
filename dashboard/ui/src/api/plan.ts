@@ -36,6 +36,8 @@ export interface UseCasePlan {
   cases: PlannedCase[];
   dropped: { item: string; reason: string }[];
   applicationDetails: string;
+  /** The model that made the plan (and its reasoning level, when one was sent). */
+  plannedWith?: { provider: string; model: string; reasoning?: string };
 }
 
 /** Ask the planner agent to reason about a use case and propose threats + cases. */

@@ -325,7 +325,12 @@ export function UseCasePlanner({
                 ? "Plan follow-up from findings"
                 : "Generate plan"}
         </button>
-        <span className="text-xs text-muted-foreground">Uses the model set under LLM Configuration. Nothing is sent to the target.</span>
+        <span className="text-xs text-muted-foreground">
+          {plan?.plannedWith
+            ? `Planned with ${plan.plannedWith.model}${plan.plannedWith.reasoning ? ` (${plan.plannedWith.reasoning} reasoning)` : ""}.`
+            : "Uses the planner model set under LLM Configuration."}{" "}
+          Nothing is sent to the target.
+        </span>
       </div>
 
       {error && (

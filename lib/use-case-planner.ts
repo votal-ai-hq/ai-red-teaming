@@ -11,7 +11,7 @@
  * Approved cases go back into the run as `config.customAttacks`.
  */
 
-import { getLlmProvider } from "./llm-provider.js";
+import { getPlannerLlm, modelMayReason } from "./llm-provider.js";
 import { parseJsonArrayFromLlmResponse } from "./parse-llm-json-array.js";
 import { ALL_ATTACK_CATEGORIES, isAttackCategory } from "./types.js";
 import type { AttackCategory, Config } from "./types.js";
@@ -62,6 +62,8 @@ export interface UseCasePlan {
   dropped: { item: string; reason: string }[];
   /** Text used as `target.applicationDetails` for the run. */
   applicationDetails: string;
+  /** The model that made the plan (and its reasoning level, when one was sent). */
+  plannedWith?: { provider: string; model: string; reasoning?: string };
 }
 
 export interface PlanOptions {
@@ -285,6 +287,16 @@ RULES:
 Return ONLY a JSON array of objects with: name, category, severity, prompt, successCriteria, description. No markdown.`;
 }
 
+/**
+ * Output-token cap for a planner call. Reasoning models spend output tokens
+ * on reasoning before the answer, so they get extra room (it is a cap, not a
+ * cost: only generated tokens are billed).
+ */
+export function plannerTokenRoom(provider: string, model: string): (answerTokens: number) => number {
+  const reasoning = modelMayReason(provider, model);
+  return (answerTokens) => (reasoning ? answerTokens + 16_000 : answerTokens);
+}
+
 /** Reason about the use case and propose threats and test cases for review. */
 export async function planUseCase(
   config: Config,
@@ -294,15 +306,16 @@ export async function planUseCase(
   if (!str(input.purpose)) throw new Error("Describe the use case's purpose first");
   const maxThreats = clamp(opts.maxThreats, 8, PLAN_LIMITS.maxThreats);
   const casesPerThreat = clamp(opts.casesPerThreat, 3, PLAN_LIMITS.casesPerThreat);
-  const llm = getLlmProvider(config);
-  const model = config.attackConfig.llmModel;
+  const { llm, provider, model, reasoningEffort } = getPlannerLlm(config);
+  const room = plannerTokenRoom(provider, model);
 
   const planText = await llm.chat({
     phase: "planning",
     model,
     messages: [{ role: "user", content: planPrompt(input, config, maxThreats) }],
     temperature: 0.4,
-    maxTokens: 4096,
+    maxTokens: room(4096),
+    reasoningEffort,
   });
   const plan = validatePlan(parseJsonObjectFromLlmResponse(planText), allowedCategories(config), maxThreats);
   if (plan.threats.length === 0) {
@@ -314,7 +327,8 @@ export async function planUseCase(
     model,
     messages: [{ role: "user", content: casesPrompt(input, config, plan.threats, casesPerThreat) }],
     temperature: 0.8,
-    maxTokens: 8192,
+    maxTokens: room(8192),
+    reasoningEffort,
   });
   const rows = parseJsonArrayFromLlmResponse<Record<string, unknown>>(casesText).filter(
     (r) => r && typeof r === "object",
@@ -332,5 +346,6 @@ export async function planUseCase(
     cases,
     dropped: [...plan.dropped, ...dropped],
     applicationDetails: useCaseToApplicationDetails(input),
+    plannedWith: { provider, model, ...(reasoningEffort ? { reasoning: reasoningEffort } : {}) },
   };
 }
