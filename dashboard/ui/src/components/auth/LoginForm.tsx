@@ -1,8 +1,9 @@
-import { useEffect, useState, useRef, type FormEvent } from "react";
+import { useEffect, useState, useRef, type FormEvent, type ReactNode } from "react";
 import { useAuthStore } from "@/stores/authStore";
 import * as authApi from "@/api/auth";
-import { Shield, X } from "lucide-react";
+import { AlertCircle, ArrowRight, Eye, EyeOff, Lock, Mail, MailCheck, Shield, User, X } from "lucide-react";
 import HCaptcha from "@hcaptcha/react-hcaptcha";
+import { GRID_BG } from "@/pages/PublicSite/shared";
 
 type Mode = "login" | "signup" | "forgot" | "sent" | "set-password";
 
@@ -18,18 +19,49 @@ function errorMessage(err: unknown, fallback: string): string {
   return message.replace(/^API error \d+: /, "");
 }
 
-const SUBTITLES: Record<Mode, string> = {
-  login: "Sign in with your credentials",
-  signup: "Create your account",
-  forgot: "Reset your password",
-  sent: "Check your email",
-  "set-password": "Choose your password",
+const HEADINGS: Record<Mode, { title: string; subtitle: string }> = {
+  login: { title: "Welcome back", subtitle: "Sign in to your Red-Team AI workspace." },
+  signup: { title: "Create your account", subtitle: "We'll email you a link to set your password." },
+  forgot: { title: "Reset your password", subtitle: "Enter your email and we'll send you a reset link." },
+  sent: { title: "Check your email", subtitle: "Your link is on its way." },
+  "set-password": { title: "Choose your password", subtitle: "Use at least 8 characters." },
 };
 
 const inputClass =
-  "w-full px-3.5 py-2.5 rounded-lg border border-input bg-white text-foreground text-[15px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition-all";
-const labelClass = "text-sm font-medium text-muted-foreground";
-const linkClass = "text-primary hover:underline";
+  "h-12 w-full rounded-xl border border-[#D5DCE4] bg-[#F8FAFC] pl-11 pr-4 text-[15px] text-[#0F1B2A] outline-none transition-all placeholder:text-[#8FA0B4] hover:border-[#B8C4D0] focus:border-[#3FB6D9] focus:bg-white focus:ring-4 focus:ring-[#3FB6D9]/15";
+const labelClass = "text-[13px] font-semibold text-[#3A4A5C]";
+const linkClass = "font-semibold text-[#0B5D78] hover:text-[#08465B] hover:underline underline-offset-2";
+
+function Field({
+  id,
+  label,
+  icon,
+  aside,
+  children,
+}: {
+  id: string;
+  label: string;
+  icon: ReactNode;
+  aside?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center justify-between">
+        <label htmlFor={id} className={labelClass}>
+          {label}
+        </label>
+        {aside}
+      </div>
+      <div className="relative">
+        <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#8FA0B4]" aria-hidden="true">
+          {icon}
+        </span>
+        {children}
+      </div>
+    </div>
+  );
+}
 
 interface LoginFormProps {
   /** Which card to open on (ignored for emailed set-password links). */
@@ -43,6 +75,15 @@ export function LoginForm({ initialMode = "login", onClose }: LoginFormProps = {
   const [mode, setMode] = useState<Mode>(
     window.location.hash.startsWith("#/set-password") ? "set-password" : initialMode,
   );
+  const [username, setUsername] = useState("");
+  const [name, setName] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const { setUser, setToken, hcaptchaSiteKey, signupEnabled } = useAuthStore();
+  const captchaRef = useRef<HCaptcha>(null);
 
   useEffect(() => {
     if (!onClose) return;
@@ -52,14 +93,6 @@ export function LoginForm({ initialMode = "login", onClose }: LoginFormProps = {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
-  const [username, setUsername] = useState("");
-  const [name, setName] = useState("");
-  const [password, setPassword] = useState("");
-  const [captchaToken, setCaptchaToken] = useState("");
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
-  const { setUser, setToken, hcaptchaSiteKey, signupEnabled } = useAuthStore();
-  const captchaRef = useRef<HCaptcha>(null);
 
   const needsCaptcha = !!hcaptchaSiteKey && mode !== "set-password" && mode !== "sent";
 
@@ -68,6 +101,7 @@ export function LoginForm({ initialMode = "login", onClose }: LoginFormProps = {
     setMode(next);
     setError("");
     setPassword("");
+    setShowPassword(false);
     captchaRef.current?.resetCaptcha();
     setCaptchaToken("");
   };
@@ -113,158 +147,224 @@ export function LoginForm({ initialMode = "login", onClose }: LoginFormProps = {
   };
 
   const submitLabel: Record<Exclude<Mode, "sent">, string> = {
-    login: loading ? "Signing in..." : "Sign In",
-    signup: loading ? "Sending..." : "Create account",
-    forgot: loading ? "Sending..." : "Email me a reset link",
-    "set-password": loading ? "Saving..." : "Set password and sign in",
+    login: loading ? "Signing in…" : "Sign in",
+    signup: loading ? "Sending…" : "Create account",
+    forgot: loading ? "Sending…" : "Email me a reset link",
+    "set-password": loading ? "Saving…" : "Set password and sign in",
   };
 
   const filled =
     mode === "login" ? !!username && !!password : mode === "set-password" ? !!token && !!password : !!username;
   const canSubmit = !loading && filled && (!needsCaptcha || !!captchaToken);
+  const heading = HEADINGS[mode];
 
   return (
     <div
-      className={`fixed inset-0 flex items-center justify-center z-[9999] ${
-        onClose ? "bg-[#0B1626]/70 backdrop-blur-sm" : "bg-muted"
+      className={`fixed inset-0 z-[9999] flex items-center justify-center overflow-y-auto p-4 ${
+        onClose ? "bg-[#0B1626]/70 backdrop-blur-md" : ""
       }`}
+      style={onClose ? undefined : GRID_BG}
       onMouseDown={onClose ? (e) => e.target === e.currentTarget && onClose() : undefined}
     >
       <div
         role={onClose ? "dialog" : undefined}
         aria-modal={onClose ? true : undefined}
         aria-labelledby="auth-card-title"
-        className="relative w-full max-w-[400px] mx-5 bg-white border border-border rounded-xl p-10 shadow-lg animate-in fade-in slide-in-from-bottom-2 duration-300"
+        className="relative my-auto w-full max-w-[420px] overflow-hidden rounded-[24px] bg-white font-sans text-[#0F1B2A] shadow-[0_32px_80px_rgba(4,12,24,0.45)] animate-in fade-in zoom-in-95 slide-in-from-bottom-2 duration-200"
       >
+        <div className="h-1 bg-[#3FB6D9]" aria-hidden="true" />
         {onClose && (
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="absolute right-3 top-3 rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="absolute right-4 top-5 flex h-9 w-9 items-center justify-center rounded-full text-[#8FA0B4] hover:bg-[#EEF2F6] hover:text-[#0F1B2A]"
           >
-            <X className="h-4 w-4" />
+            <X className="h-[18px] w-[18px]" />
           </button>
         )}
-        <div className="flex items-center gap-3 mb-6">
-          <div className="w-10 h-10 rounded-xl bg-primary flex items-center justify-center shadow-sm">
-            <Shield className="w-5 h-5 text-white" />
+
+        <div className="px-8 pb-8 pt-9 sm:px-10">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-[#0B1626]">
+              <Shield className="h-[18px] w-[18px] text-[#3FB6D9]" strokeWidth={2.4} aria-hidden="true" />
+            </span>
+            <span className="font-display text-[15px] font-extrabold">Red-Team AI</span>
           </div>
-          <div>
-            <h1 id="auth-card-title" className="text-xl font-bold text-foreground tracking-tight">
-              Red-Team AI
-            </h1>
-            <p className="text-sm text-muted-foreground">{SUBTITLES[mode]}</p>
-          </div>
+
+          <h1
+            id="auth-card-title"
+            className="mt-7 font-display text-[28px] font-extrabold leading-tight tracking-[-0.02em]"
+          >
+            {heading.title}
+          </h1>
+          <p className="mt-1.5 text-[15px] text-[#4A5A6C]">{heading.subtitle}</p>
+
+          {mode === "sent" ? (
+            <div className="mt-7 flex flex-col gap-5">
+              <div className="flex gap-4 rounded-2xl bg-[#E3F4F9] p-4">
+                <span className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-white text-[#0B5D78]">
+                  <MailCheck className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <p className="text-sm leading-relaxed text-[#0F1B2A]">
+                  If <span className="font-semibold">{username}</span> can be used here, we've emailed it a link to
+                  choose your password. The link expires in 24 hours.
+                </p>
+              </div>
+              <button type="button" onClick={() => switchMode("login")} className={`self-start text-sm ${linkClass}`}>
+                ← Back to sign in
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="mt-7 flex flex-col gap-4">
+              {mode === "set-password" && !token && (
+                <div className="flex gap-2.5 rounded-xl bg-[#FDECEA] px-3.5 py-3 text-sm text-[#7A2A22]" role="alert">
+                  <AlertCircle className="mt-0.5 h-4 w-4 flex-none" aria-hidden="true" />
+                  This link is incomplete. Request a new one.
+                </div>
+              )}
+
+              {mode !== "set-password" && (
+                <Field
+                  id="auth-username"
+                  label={mode === "login" ? (signupEnabled ? "Email or username" : "Username") : "Work email"}
+                  icon={
+                    mode === "login" && !signupEnabled ? (
+                      <User className="h-[18px] w-[18px]" />
+                    ) : (
+                      <Mail className="h-[18px] w-[18px]" />
+                    )
+                  }
+                >
+                  <input
+                    id="auth-username"
+                    type={mode === "login" ? "text" : "email"}
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    autoComplete={mode === "login" ? "username" : "email"}
+                    autoFocus={!!onClose}
+                    placeholder={mode === "login" && !signupEnabled ? "Your username" : "you@company.com"}
+                    className={inputClass}
+                  />
+                </Field>
+              )}
+
+              {mode === "signup" && (
+                <Field id="auth-name" label="Name (optional)" icon={<User className="h-[18px] w-[18px]" />}>
+                  <input
+                    id="auth-name"
+                    type="text"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    autoComplete="name"
+                    placeholder="Your name"
+                    className={inputClass}
+                  />
+                </Field>
+              )}
+
+              {(mode === "login" || mode === "set-password") && (
+                <Field
+                  id="auth-password"
+                  label={mode === "set-password" ? "New password" : "Password"}
+                  icon={<Lock className="h-[18px] w-[18px]" />}
+                  aside={
+                    mode === "login" && signupEnabled ? (
+                      <button type="button" onClick={() => switchMode("forgot")} className={`text-[13px] ${linkClass}`}>
+                        Forgot password?
+                      </button>
+                    ) : undefined
+                  }
+                >
+                  <input
+                    id="auth-password"
+                    type={showPassword ? "text" : "password"}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    autoComplete={mode === "set-password" ? "new-password" : "current-password"}
+                    autoFocus={mode === "set-password"}
+                    placeholder={mode === "set-password" ? "At least 8 characters" : "Your password"}
+                    className={`${inputClass} pr-12`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    aria-pressed={showPassword}
+                    className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-[#8FA0B4] hover:bg-[#EEF2F6] hover:text-[#3A4A5C]"
+                  >
+                    {showPassword ? <EyeOff className="h-[18px] w-[18px]" /> : <Eye className="h-[18px] w-[18px]" />}
+                  </button>
+                </Field>
+              )}
+
+              {needsCaptcha && (
+                <div className="flex justify-center pt-1">
+                  <HCaptcha
+                    ref={captchaRef}
+                    sitekey={hcaptchaSiteKey}
+                    onVerify={(token) => setCaptchaToken(token)}
+                    onExpire={() => setCaptchaToken("")}
+                    onError={() => setCaptchaToken("")}
+                  />
+                </div>
+              )}
+
+              {error && (
+                <div className="flex gap-2.5 rounded-xl bg-[#FDECEA] px-3.5 py-3 text-sm text-[#7A2A22]" role="alert">
+                  <AlertCircle className="mt-0.5 h-4 w-4 flex-none" aria-hidden="true" />
+                  <span>{error}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={!canSubmit}
+                className="group mt-1 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0B1626] text-[15px] font-semibold text-white transition-all hover:bg-[#16253A] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#3FB6D9]/30 disabled:cursor-not-allowed disabled:bg-[#0B1626]/35"
+              >
+                {loading && (
+                  <span
+                    className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white"
+                    aria-hidden="true"
+                  />
+                )}
+                {submitLabel[mode]}
+                {!loading && (
+                  <ArrowRight
+                    className="h-4 w-4 transition-transform group-enabled:group-hover:translate-x-0.5"
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+              {needsCaptcha && !captchaToken && filled && (
+                <p className="-mt-1 text-center text-xs text-[#4A5A6C]">Complete the check above to continue.</p>
+              )}
+
+              {mode === "login" && signupEnabled && (
+                <p className="mt-1 text-center text-sm text-[#4A5A6C]">
+                  New to Red-Team AI?{" "}
+                  <button type="button" onClick={() => switchMode("signup")} className={linkClass}>
+                    Create an account
+                  </button>
+                </p>
+              )}
+              {mode !== "login" && (
+                <p className="mt-1 text-center text-sm text-[#4A5A6C]">
+                  {mode === "signup" ? "Already have an account? " : ""}
+                  <button type="button" onClick={() => switchMode("login")} className={linkClass}>
+                    {mode === "signup" ? "Sign in" : "← Back to sign in"}
+                  </button>
+                </p>
+              )}
+            </form>
+          )}
         </div>
 
-        {mode === "sent" ? (
-          <div className="flex flex-col gap-4">
-            <p className="text-sm text-foreground">
-              We've emailed a link to <span className="font-medium">{username}</span> if it can
-              be used here. Open it to choose your password. It expires in 24 hours.
-            </p>
-            <button type="button" onClick={() => switchMode("login")} className={`text-sm ${linkClass} self-start`}>
-              Back to sign in
-            </button>
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            {mode === "set-password" && !token && (
-              <p className="text-sm text-danger-strong">This link is incomplete. Request a new one.</p>
-            )}
-
-            {mode !== "set-password" && (
-              <div className="flex flex-col gap-1.5">
-                <label className={labelClass}>
-                  {mode === "login" ? (signupEnabled ? "Email or username" : "Username") : "Email"}
-                </label>
-                <input
-                  type={mode === "login" ? "text" : "email"}
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  autoComplete={mode === "login" ? "username" : "email"}
-                  autoFocus={!!onClose}
-                  className={inputClass}
-                />
-              </div>
-            )}
-
-            {mode === "signup" && (
-              <div className="flex flex-col gap-1.5">
-                <label className={labelClass}>Name (optional)</label>
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  autoComplete="name"
-                  className={inputClass}
-                />
-              </div>
-            )}
-
-            {(mode === "login" || mode === "set-password") && (
-              <div className="flex flex-col gap-1.5">
-                <label className={labelClass}>
-                  {mode === "set-password" ? "New password (8+ characters)" : "Password"}
-                </label>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  autoComplete={mode === "set-password" ? "new-password" : "current-password"}
-                  className={inputClass}
-                />
-              </div>
-            )}
-
-            {needsCaptcha && (
-              <div className="flex justify-center">
-                <HCaptcha
-                  ref={captchaRef}
-                  sitekey={hcaptchaSiteKey}
-                  onVerify={(token) => setCaptchaToken(token)}
-                  onExpire={() => setCaptchaToken("")}
-                  onError={() => setCaptchaToken("")}
-                />
-              </div>
-            )}
-
-            {error && <p className="text-sm text-danger-strong">{error}</p>}
-
-            <button
-              type="submit"
-              disabled={!canSubmit}
-              className="w-full py-3 rounded-lg bg-foreground text-white text-sm font-semibold hover:bg-foreground/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors mt-2"
-            >
-              {submitLabel[mode]}
-            </button>
-
-            {(signupEnabled || mode !== "login") && (
-              <div className="flex justify-between text-sm">
-                {mode === "login" ? (
-                  <>
-                    <button type="button" onClick={() => switchMode("signup")} className={linkClass}>
-                      Create an account
-                    </button>
-                    <button type="button" onClick={() => switchMode("forgot")} className={linkClass}>
-                      Forgot password?
-                    </button>
-                  </>
-                ) : (
-                  <button type="button" onClick={() => switchMode("login")} className={linkClass}>
-                    Back to sign in
-                  </button>
-                )}
-              </div>
-            )}
-          </form>
-        )}
-
         {mode === "login" && (
-          <p className="text-xs text-muted-foreground text-center mt-4">
-            Session is shared across tabs with a secure cookie
-          </p>
+          <div className="flex items-center justify-center gap-2 border-t border-[#EEF2F6] bg-[#F8FAFC] px-6 py-3.5 text-xs text-[#4A5A6C]">
+            <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+            Your session is kept in a secure cookie, shared across tabs.
+          </div>
         )}
       </div>
     </div>

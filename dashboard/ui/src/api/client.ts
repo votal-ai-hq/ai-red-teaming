@@ -21,7 +21,11 @@ export async function apiFetch<T>(
 
   const res = await fetch(url, { ...options, headers, credentials: "include" });
 
-  if (res.status === 401 || res.status === 403) {
+  // A 401/403 from the sign-in form endpoints means wrong credentials or a
+  // failed CAPTCHA, not an expired session: let the form show the server's
+  // message instead of logging out.
+  const isAuthForm = /^\/api\/auth\/(login|signup|forgot-password|set-password)$/.test(url);
+  if ((res.status === 401 || res.status === 403) && !isAuthForm) {
     const { logout } = useAuthStore.getState();
     logout();
     throw new Error("Unauthorized");
