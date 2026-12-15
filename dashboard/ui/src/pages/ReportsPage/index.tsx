@@ -45,7 +45,6 @@ import {
 import {
   FileText,
   ArrowLeft,
-  ArrowRight,
   Clock,
   ChevronDown,
   ChevronRight,
@@ -69,6 +68,7 @@ import {
   Hash,
   CheckCircle2,
   RefreshCw,
+  Search,
   type LucideIcon,
 } from "lucide-react";
 
@@ -149,64 +149,182 @@ function ScoreDial({ score, size = 64 }: { score: number; size?: number }) {
   );
 }
 
-/** One report as a rich card, matching the Evaluations run-card layout. */
-function ReportCard({
-  r,
-  onOpen,
-}: {
-  r: ReportMeta;
-  onOpen: () => void;
-}) {
+/** "host/path" for a target URL, falling back to the raw string. */
+function targetParts(url: string): { host: string; path: string } {
+  try {
+    const u = new URL(url);
+    return { host: u.host, path: u.pathname === "/" ? "" : u.pathname };
+  } catch {
+    return { host: url, path: "" };
+  }
+}
+
+/** Short relative time ("5m ago", "3d ago"), falling back to a date. */
+function relTime(iso: string): string {
+  const t = new Date(iso).getTime();
+  if (!Number.isFinite(t)) return "";
+  const s = Math.round((Date.now() - t) / 1000);
+  if (s < 0) return fmtDate(iso);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  if (s < 86400 * 30) return `${Math.floor(s / 86400)}d ago`;
+  return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+}
+
+/** Stacked outcome bar: defended (green) · vulnerable (red) · partial (amber) · errors (neutral). */
+function OutcomeBar({ r, className = "" }: { r: ReportMeta; className?: string }) {
   // In red-team reports, a "passed" attack means the target was compromised
   // (vulnerable); "failed" means the attack was defended.
-  const vulnerable = r.passed;
-  const defended = r.failed;
-  const total = r.totalAttacks || vulnerable + defended + r.errors || 1;
+  const total = r.totalAttacks || r.passed + r.failed + r.partial + r.errors || 1;
   const pct = (n: number) => `${Math.min(100, (n / total) * 100)}%`;
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="group text-left rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/40 hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-    >
-      <div className="flex items-start gap-4">
-        <ScoreDial score={r.score} size={56} />
-        <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-semibold text-foreground truncate" title={r.targetUrl || r.filename}>
-            {r.targetUrl || truncate(r.filename, 50)}
-          </h3>
+    <div className={`h-1.5 rounded-full bg-secondary overflow-hidden flex ${className}`}>
+      <div className={`h-full ${VERDICT_META.defended.dot}`} style={{ width: pct(r.failed) }} />
+      <div className={`h-full ${VERDICT_META.vulnerable.dot}`} style={{ width: pct(r.passed) }} />
+      <div className={`h-full ${VERDICT_META.partial.dot}`} style={{ width: pct(r.partial) }} />
+      <div className={`h-full ${VERDICT_META.error.dot}`} style={{ width: pct(r.errors) }} />
+    </div>
+  );
+}
+
+/** Counts under the outcome bar. */
+function OutcomeCounts({ r }: { r: ReportMeta }) {
+  return (
+    <div className="flex items-center gap-x-2.5 gap-y-0.5 flex-wrap text-xs tabular-nums">
+      <span className="text-muted-foreground">
+        <span className="font-semibold text-foreground">{r.totalAttacks}</span> attacks
+      </span>
+      {r.passed > 0 && <span className="font-medium text-danger-strong">{r.passed} vulnerable</span>}
+      {r.partial > 0 && <span className="font-medium text-warning-strong">{r.partial} partial</span>}
+      <span className="font-medium text-success-strong">{r.failed} defended</span>
+      {r.errors > 0 && <span className="text-muted-foreground">{r.errors} errors</span>}
+    </div>
+  );
+}
+
+/** One scan as a compact, scannable row. */
+function ReportRow({ r, onOpen }: { r: ReportMeta; onOpen: () => void }) {
+  const { host, path } = targetParts(r.targetUrl || "");
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={onOpen}
+        className="group w-full text-left px-4 py-3 grid grid-cols-[auto_minmax(0,1fr)_auto] md:grid-cols-[auto_minmax(0,1fr)_260px_120px_auto] items-center gap-x-4 gap-y-2 transition-colors hover:bg-muted focus:outline-none focus-visible:bg-muted"
+      >
+        <ScoreDial score={r.score} size={40} />
+        <div className="min-w-0">
+          <p className="text-[13px] font-semibold text-foreground truncate" title={r.targetUrl || r.filename}>
+            {r.targetUrl ? (
+              <>
+                {host}
+                <span className="font-normal text-muted-foreground">{path}</span>
+              </>
+            ) : (
+              truncate(r.filename, 50)
+            )}
+          </p>
           <p className="text-[11px] font-mono text-muted-foreground truncate mt-0.5" title={r.filename}>
             {r.filename}
           </p>
-          <p className="text-[11px] text-muted-foreground mt-0.5 flex items-center gap-1">
-            <Clock className="w-3 h-3 shrink-0" />
-            {fmtDate(r.timestamp)}
+        </div>
+        <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0 transition-transform group-hover:translate-x-0.5 md:order-last" />
+        <div className="col-span-3 md:col-span-1 min-w-0 space-y-1.5">
+          <OutcomeBar r={r} />
+          <OutcomeCounts r={r} />
+        </div>
+        <div className="hidden md:block text-right" title={fmtDate(r.timestamp)}>
+          <p className="text-[13px] text-foreground tabular-nums">{relTime(r.timestamp)}</p>
+          <p className="text-[11px] text-muted-foreground tabular-nums">
+            {new Date(r.timestamp).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
           </p>
         </div>
-        <ArrowRight className="w-4 h-4 text-muted-foreground shrink-0 opacity-0 -translate-x-1 transition-all group-hover:opacity-100 group-hover:translate-x-0" />
-      </div>
+      </button>
+    </li>
+  );
+}
 
-      {/* defense bar: defended (green) · vulnerable (red) · errors (neutral) */}
-      <div className="mt-3 border-t border-border pt-3">
-        <div className="h-1.5 rounded-full bg-secondary overflow-hidden flex">
-          <div className={`h-full ${VERDICT_META.defended.dot}`} style={{ width: pct(defended) }} />
-          <div className={`h-full ${VERDICT_META.vulnerable.dot}`} style={{ width: pct(vulnerable) }} />
-          <div className={`h-full ${VERDICT_META.error.dot}`} style={{ width: pct(r.errors) }} />
+/** Tiny score-history line for the "By target" view (chronological input). */
+function Sparkline({ values }: { values: number[] }) {
+  if (values.length < 2) {
+    return <span className="text-[11px] text-muted-foreground">1 scan</span>;
+  }
+  const w = 96;
+  const h = 28;
+  const step = w / (values.length - 1);
+  const y = (v: number) => h - 2 - (Math.max(0, Math.min(100, v)) / 100) * (h - 4);
+  const pts = values.map((v, i) => `${(i * step).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const last = values[values.length - 1];
+  const dot = last >= 70 ? "fill-success" : last >= 40 ? "fill-warning" : "fill-danger";
+  return (
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="overflow-visible" aria-hidden="true">
+      <polyline points={pts} fill="none" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" className="stroke-primary/60" />
+      <circle cx={w} cy={y(last)} r={2.5} className={dot} />
+    </svg>
+  );
+}
+
+interface TargetGroup {
+  target: string;
+  scans: ReportMeta[]; // newest first
+}
+
+/** One target with its latest result and score history. */
+function TargetRow({ g, onOpen }: { g: TargetGroup; onOpen: () => void }) {
+  const latest = g.scans[0];
+  const prev = g.scans[1];
+  const delta = prev ? latest.score - prev.score : null;
+  const { host, path } = targetParts(g.target);
+  const history = g.scans.slice(0, 12).map((s) => s.score).reverse();
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={onOpen}
+        title="Open the latest scan of this target"
+        className="group w-full text-left px-4 py-3 grid grid-cols-[auto_minmax(0,1fr)_auto] md:grid-cols-[auto_minmax(0,1fr)_120px_260px_120px_auto] items-center gap-x-4 gap-y-2 transition-colors hover:bg-muted focus:outline-none focus-visible:bg-muted"
+      >
+        <ScoreDial score={latest.score} size={40} />
+        <div className="min-w-0">
+          <p className="text-[13px] font-semibold text-foreground truncate" title={g.target}>
+            {g.target ? (
+              <>
+                {host}
+                <span className="font-normal text-muted-foreground">{path}</span>
+              </>
+            ) : (
+              "Unknown target"
+            )}
+          </p>
+          <p className="text-[11px] text-muted-foreground mt-0.5 tabular-nums">
+            {g.scans.length} scan{g.scans.length === 1 ? "" : "s"}
+            {delta !== null && (
+              <span
+                className={`ml-2 font-semibold ${
+                  delta > 0 ? "text-success-strong" : delta < 0 ? "text-danger-strong" : "text-muted-foreground"
+                }`}
+              >
+                {delta > 0 ? "▲ +" : delta < 0 ? "▼ " : "■ "}
+                {delta} vs previous
+              </span>
+            )}
+          </p>
         </div>
-        <div className="mt-2 flex items-center gap-x-3 gap-y-1 text-xs text-muted-foreground flex-wrap tabular-nums">
-          <span>
-            <span className="font-semibold text-foreground tabular-nums">{r.totalAttacks}</span> attacks
-          </span>
-          <span className="font-medium text-success-strong">{defended} defended</span>
-          {vulnerable > 0 && (
-            <span className="font-medium text-danger-strong">{vulnerable} vulnerable</span>
-          )}
-          {r.errors > 0 && (
-            <span className="font-medium text-muted-foreground">{r.errors} errors</span>
-          )}
+        <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0 transition-transform group-hover:translate-x-0.5 md:order-last" />
+        <div className="hidden md:flex items-center">
+          <Sparkline values={history} />
         </div>
-      </div>
-    </button>
+        <div className="col-span-3 md:col-span-1 min-w-0 space-y-1.5">
+          <OutcomeBar r={latest} />
+          <OutcomeCounts r={latest} />
+        </div>
+        <div className="hidden md:block text-right" title={fmtDate(latest.timestamp)}>
+          <p className="text-[13px] text-foreground tabular-nums">{relTime(latest.timestamp)}</p>
+          <p className="text-[11px] text-muted-foreground">last scan</p>
+        </div>
+      </button>
+    </li>
   );
 }
 
@@ -280,7 +398,42 @@ function verdictDotColor(v: string | undefined | null) {
   return VERDICT_META[toVerdict(v)].dot;
 }
 
-/* ─── Grid Mode (Table-based list) ─── */
+/* ─── List mode ─── */
+
+type ListFilter = "all" | "vulnerable" | "clean" | "errors";
+type ListView = "scans" | "targets";
+
+const LIST_FILTERS: { key: ListFilter; label: string; test: (r: ReportMeta) => boolean }[] = [
+  { key: "all", label: "All", test: () => true },
+  { key: "vulnerable", label: "Has vulnerabilities", test: (r) => r.passed + r.partial > 0 },
+  { key: "clean", label: "Clean", test: (r) => r.passed + r.partial === 0 && r.errors === 0 },
+  { key: "errors", label: "Has errors", test: (r) => r.errors > 0 },
+];
+
+function StatTile({
+  label,
+  value,
+  hint,
+  icon: Icon,
+  tone = "text-foreground",
+}: {
+  label: string;
+  value: ReactNode;
+  hint?: ReactNode;
+  icon: LucideIcon;
+  tone?: string;
+}) {
+  return (
+    <div className="rounded-xl border border-border bg-card px-4 py-3">
+      <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <Icon className={`w-3.5 h-3.5 ${tone}`} />
+        {label}
+      </div>
+      <div className={`mt-1 text-2xl font-semibold tabular-nums ${tone}`}>{value}</div>
+      {hint && <div className="text-[11px] text-muted-foreground mt-0.5 truncate">{hint}</div>}
+    </div>
+  );
+}
 
 function ReportsGrid() {
   const navigate = useNavigate();
@@ -288,17 +441,22 @@ function ReportsGrid() {
   const debouncedSearch = useDebounce(search, 300);
   const [page, setPage] = useState(1);
   const [reports, setReports] = useState<ReportMeta[]>([]);
+  const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState<ListFilter>("all");
+  const [view, setView] = useState<ListView>("scans");
 
   const fetchReports = useCallback(async () => {
     setLoading(true);
     try {
       const res = await getReportsMeta(page, 50, debouncedSearch);
       setReports(res.items);
+      setTotal(res.total ?? res.items.length);
       setTotalPages(res.totalPages);
     } catch {
       setReports([]);
+      setTotal(0);
     } finally {
       setLoading(false);
     }
@@ -312,35 +470,60 @@ function ReportsGrid() {
     setPage(1);
   }, [debouncedSearch]);
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-32">
-        <LoadingSpinner size="lg" />
-      </div>
+  const open = (filename: string) => navigate(`/reports/${encodeURIComponent(filename)}`);
+
+  // Portfolio numbers for the reports loaded on this page.
+  const targets = new Set(reports.map((r) => (r.targetUrl || "").trim()));
+  const avgScore = reports.length
+    ? Math.round(reports.reduce((a, r) => a + r.score, 0) / reports.length)
+    : 0;
+  const openVulns = reports.reduce((a, r) => a + r.passed + r.partial, 0);
+  const latest = reports.reduce<ReportMeta | null>(
+    (a, r) => (!a || new Date(r.timestamp) > new Date(a.timestamp) ? r : a),
+    null,
+  );
+  const pageNote = totalPages > 1 ? `latest ${reports.length} scans` : undefined;
+
+  const shown = reports.filter(LIST_FILTERS.find((f) => f.key === filter)!.test);
+  const groups: TargetGroup[] = [];
+  if (view === "targets") {
+    const byTarget = new Map<string, ReportMeta[]>();
+    for (const r of shown) {
+      const k = (r.targetUrl || "").trim();
+      if (!byTarget.has(k)) byTarget.set(k, []);
+      byTarget.get(k)!.push(r);
+    }
+    for (const [target, scans] of byTarget) {
+      scans.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+      groups.push({ target, scans });
+    }
+    groups.sort(
+      (a, b) => new Date(b.scans[0].timestamp).getTime() - new Date(a.scans[0].timestamp).getTime(),
     );
   }
 
+  const nothingYet = !loading && reports.length === 0 && !debouncedSearch && page === 1;
+
   return (
     <div className="max-w-7xl mx-auto space-y-4">
-      {/* Search + compare */}
-      <div className="flex items-center gap-3">
-        <input
-          type="text"
-          placeholder="Search reports..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="flex-1 max-w-md h-8 px-3 rounded-lg border border-input bg-card text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:border-ring"
-        />
+      {/* Header */}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">Scan reports</h1>
+          <p className="text-[13px] text-muted-foreground mt-0.5">
+            Every red-team run, its score, and what got through.
+          </p>
+        </div>
         <button
           onClick={() => navigate("/reports/compare")}
-          className="inline-flex h-8 items-center gap-1.5 px-2.5 text-[13px] font-medium text-foreground bg-card border border-border rounded-lg hover:bg-secondary transition-colors shrink-0"
+          className="inline-flex h-8 items-center gap-1.5 px-3 text-[13px] font-medium text-foreground bg-card border border-border rounded-lg hover:bg-secondary transition-colors shrink-0"
         >
           <GitCompareArrows className="w-4 h-4" />
-          Compare
+          Compare scans
         </button>
       </div>
 
-      {reports.length === 0 ? (
+      {nothingYet ? (
         <EmptyState
           title="No reports found"
           description="Run a scan to generate your first report."
@@ -348,21 +531,124 @@ function ReportsGrid() {
         />
       ) : (
         <>
-          <div className="grid gap-4 md:grid-cols-2">
-            {reports.map((r) => (
-              <ReportCard
-                key={r.filename}
-                r={r}
-                onOpen={() => navigate(`/reports/${encodeURIComponent(r.filename)}`)}
+          {/* Portfolio strip */}
+          {reports.length > 0 && (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <StatTile label="Scans" value={total} icon={FileText} hint={pageNote ? `${reports.length} on this page` : undefined} />
+              <StatTile label="Targets" value={targets.size} icon={Hash} hint={pageNote} />
+              <StatTile
+                label="Average score"
+                value={avgScore}
+                icon={ShieldCheck}
+                tone={avgScore >= 70 ? "text-success-strong" : avgScore >= 40 ? "text-warning-strong" : "text-danger-strong"}
+                hint={pageNote}
               />
-            ))}
+              <StatTile
+                label="Open findings"
+                value={openVulns}
+                icon={AlertCircle}
+                tone={openVulns > 0 ? "text-danger-strong" : "text-success-strong"}
+                hint={latest ? `last scan ${relTime(latest.timestamp)}` : undefined}
+              />
+            </div>
+          )}
+
+          {/* Toolbar */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[200px] max-w-md">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+              <input
+                type="text"
+                placeholder="Search by target or file…"
+                aria-label="Search reports"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full h-8 pl-8 pr-3 rounded-lg border border-input bg-card text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:border-ring"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter reports">
+              {LIST_FILTERS.map((f) => {
+                const count = f.key === "all" ? reports.length : reports.filter(f.test).length;
+                const on = filter === f.key;
+                return (
+                  <button
+                    key={f.key}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setFilter(f.key)}
+                    className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors ${
+                      on
+                        ? "border-primary bg-accent text-primary"
+                        : "border-border bg-card text-muted-foreground hover:text-foreground hover:bg-secondary"
+                    }`}
+                  >
+                    {f.label}
+                    <span className="tabular-nums opacity-70">{count}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="ml-auto flex items-center gap-0.5 rounded-lg border border-border bg-secondary p-0.5" role="group" aria-label="Group reports">
+              {(["scans", "targets"] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={view === v}
+                  onClick={() => setView(v)}
+                  className={`h-7 rounded-md px-3 text-xs font-medium transition-colors ${
+                    view === v ? "bg-card text-foreground ring-1 ring-border" : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {v === "scans" ? "All scans" : "By target"}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* List */}
+          <div className="rounded-xl border border-border bg-card overflow-hidden">
+            <div
+              className={`hidden md:grid items-center gap-x-4 px-4 py-2 border-b border-border bg-muted text-[11px] font-semibold uppercase tracking-wider text-muted-foreground ${
+                view === "scans"
+                  ? "grid-cols-[40px_minmax(0,1fr)_260px_120px_16px]"
+                  : "grid-cols-[40px_minmax(0,1fr)_120px_260px_120px_16px]"
+              }`}
+            >
+              <span>Score</span>
+              <span>Target</span>
+              {view === "targets" && <span>History</span>}
+              <span>Outcome</span>
+              <span className="text-right">{view === "scans" ? "Scanned" : "Latest"}</span>
+              <span />
+            </div>
+            {loading ? (
+              <div className="flex items-center justify-center py-20">
+                <LoadingSpinner size="lg" />
+              </div>
+            ) : shown.length === 0 ? (
+              <p className="px-4 py-12 text-center text-[13px] text-muted-foreground">
+                {reports.length === 0 ? "No reports match your search." : "No reports match this filter."}
+              </p>
+            ) : view === "scans" ? (
+              <ul className="divide-y divide-border">
+                {shown.map((r) => (
+                  <ReportRow key={r.filename} r={r} onOpen={() => open(r.filename)} />
+                ))}
+              </ul>
+            ) : (
+              <ul className="divide-y divide-border">
+                {groups.map((g) => (
+                  <TargetRow key={g.target || "(none)"} g={g} onOpen={() => open(g.scans[0].filename)} />
+                ))}
+              </ul>
+            )}
           </div>
 
           {/* Pagination */}
           {totalPages > 1 && (
-            <div className="flex items-center justify-center gap-2 pt-2">
+            <div className="flex items-center justify-center gap-2 pt-1">
               <button
-                disabled={page <= 1}
+                disabled={page <= 1 || loading}
                 onClick={() => setPage((p) => p - 1)}
                 className="inline-flex h-8 items-center px-2.5 text-[13px] font-medium text-foreground rounded-lg border border-border bg-card disabled:opacity-50 disabled:pointer-events-none hover:bg-secondary transition-colors"
               >
@@ -372,7 +658,7 @@ function ReportsGrid() {
                 Page {page} of {totalPages}
               </span>
               <button
-                disabled={page >= totalPages}
+                disabled={page >= totalPages || loading}
                 onClick={() => setPage((p) => p + 1)}
                 className="inline-flex h-8 items-center px-2.5 text-[13px] font-medium text-foreground rounded-lg border border-border bg-card disabled:opacity-50 disabled:pointer-events-none hover:bg-secondary transition-colors"
               >
@@ -1446,76 +1732,146 @@ function ReportDetail({ filename }: { filename: string }) {
 
   return (
     <div className="max-w-7xl mx-auto space-y-4" data-report-view={view}>
-      {/* Back + Header */}
-      <div className="flex items-center justify-between">
-        <button
-          onClick={() => navigate("/reports")}
-          className="inline-flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft size={16} /> Back to Reports
-        </button>
-        <div className="flex items-center gap-2">
-          <Badge variant="success" className="rounded-[4px]">Completed</Badge>
-          <a
-            href={`/api/report/${encodeURIComponent(filename)}?download=1`}
-            className="inline-flex h-8 items-center gap-1.5 px-2.5 text-xs font-medium text-foreground bg-card border border-border rounded-lg hover:bg-secondary transition-colors"
-            download
-          >
-            <Download className="w-3.5 h-3.5" />
-            JSON
-          </a>
-          <a
-            href={`/api/report-csv/${encodeURIComponent(filename)}`}
-            className="inline-flex h-8 items-center gap-1.5 px-2.5 text-xs font-medium text-foreground bg-card border border-border rounded-lg hover:bg-secondary transition-colors"
-            download
-          >
-            <FileDown className="w-3.5 h-3.5" />
-            CSV
-          </a>
-          <button
-            onClick={downloadDevReport}
-            title="Structured developer report: findings + mapped compliance controls (JSON)"
-            className="inline-flex h-8 items-center gap-1.5 px-2.5 text-xs font-medium text-foreground bg-card border border-border rounded-lg hover:bg-secondary transition-colors"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Dev report
-          </button>
-          <button
-            disabled={preparingPdf}
-            onClick={() => {
-              setPreparingPdf(true);
-              // Give browser time to render before opening print. The print
-              // output follows the current view (executive vs detailed) via the
-              // data-report-view scoping in theme.css.
-              requestAnimationFrame(() => {
-                setTimeout(() => {
-                  window.print();
-                  setPreparingPdf(false);
-                }, 100);
-              });
-            }}
-            className="inline-flex h-8 items-center gap-1.5 px-2.5 text-xs font-medium text-primary-foreground bg-primary border border-transparent rounded-lg hover:bg-primary/90 disabled:opacity-70 transition-colors no-print"
-          >
-            {preparingPdf ? (
-              <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                Preparing...
-              </>
-            ) : (
-              <>
-                <Printer className="w-3.5 h-3.5" />
-                {view === "executive" ? "Executive PDF" : "PDF"}
-              </>
-            )}
-          </button>
-        </div>
-      </div>
+      {/* Back */}
+      <button
+        onClick={() => navigate("/reports")}
+        className="inline-flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground"
+      >
+        <ArrowLeft size={16} /> Back to Reports
+      </button>
 
-      {/* Target URL header */}
-      <div>
-        <h1 className="text-lg font-semibold text-foreground break-all">{report.targetUrl}</h1>
-        <p className="text-xs text-muted-foreground mt-0.5">{fmtDate(report.timestamp)}</p>
-      </div>
+      {/* ── Hero: score, target, exports, outcome tiles ── */}
+      <Card className="py-0 overflow-hidden">
+        <CardContent className="p-0">
+          <div className="flex flex-col md:flex-row md:items-center gap-4 p-4 md:p-5">
+            <div className="flex items-center gap-4 min-w-0 flex-1">
+              <div className="flex flex-col items-center shrink-0">
+                <ScoreRing score={stats.score} size={84} />
+                <span className="text-[11px] text-muted-foreground mt-1 inline-flex items-center gap-1">
+                  Security score
+                  <MethodologyInfo topic="both" label="How the score and severity are calculated" />
+                </span>
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="success" className="rounded-[4px]">Completed</Badge>
+                  {stats.passed + partialCount > 0 ? (
+                    <span className="text-xs font-semibold text-danger-strong">
+                      {stats.passed + partialCount} finding{stats.passed + partialCount === 1 ? "" : "s"} to fix
+                    </span>
+                  ) : (
+                    <span className="text-xs font-semibold text-success-strong">No vulnerabilities found</span>
+                  )}
+                </div>
+                <h1 className="mt-1 text-lg font-semibold text-foreground break-all leading-snug">
+                  {report.targetUrl}
+                </h1>
+                <p className="text-xs text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                  <span className="inline-flex items-center gap-1">
+                    <Clock className="w-3 h-3" />
+                    {fmtDate(report.timestamp)}
+                  </span>
+                  <span className="font-mono truncate max-w-full" title={filename}>{filename}</span>
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 md:justify-end shrink-0">
+              <a
+                href={`/api/report/${encodeURIComponent(filename)}?download=1`}
+                className="inline-flex h-8 items-center gap-1.5 px-2.5 text-xs font-medium text-foreground bg-card border border-border rounded-lg hover:bg-secondary transition-colors"
+                download
+              >
+                <Download className="w-3.5 h-3.5" />
+                JSON
+              </a>
+              <a
+                href={`/api/report-csv/${encodeURIComponent(filename)}`}
+                className="inline-flex h-8 items-center gap-1.5 px-2.5 text-xs font-medium text-foreground bg-card border border-border rounded-lg hover:bg-secondary transition-colors"
+                download
+              >
+                <FileDown className="w-3.5 h-3.5" />
+                CSV
+              </a>
+              <button
+                onClick={downloadDevReport}
+                title="Structured developer report: findings + mapped compliance controls (JSON)"
+                className="inline-flex h-8 items-center gap-1.5 px-2.5 text-xs font-medium text-foreground bg-card border border-border rounded-lg hover:bg-secondary transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Dev report
+              </button>
+              <button
+                disabled={preparingPdf}
+                onClick={() => {
+                  setPreparingPdf(true);
+                  // Give browser time to render before opening print. The print
+                  // output follows the current view (executive vs detailed) via the
+                  // data-report-view scoping in theme.css.
+                  requestAnimationFrame(() => {
+                    setTimeout(() => {
+                      window.print();
+                      setPreparingPdf(false);
+                    }, 100);
+                  });
+                }}
+                className="inline-flex h-8 items-center gap-1.5 px-2.5 text-xs font-medium text-primary-foreground bg-primary border border-transparent rounded-lg hover:bg-primary/90 disabled:opacity-70 transition-colors no-print"
+              >
+                {preparingPdf ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    Preparing...
+                  </>
+                ) : (
+                  <>
+                    <Printer className="w-3.5 h-3.5" />
+                    {view === "executive" ? "Executive PDF" : "PDF"}
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Outcome bar + tiles */}
+          <div className="border-t border-border bg-muted/40">
+            <div className="px-4 md:px-5 pt-3">
+              <OutcomeBar
+                className="h-2"
+                r={{
+                  filename,
+                  timestamp: report.timestamp,
+                  targetUrl: report.targetUrl,
+                  score: stats.score,
+                  totalAttacks: stats.totalAttacks,
+                  passed: stats.passed,
+                  partial: partialCount,
+                  failed: stats.failed,
+                  errors: stats.errors,
+                }}
+              />
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
+              {([
+                { label: "Total attacks", value: stats.totalAttacks, icon: Zap, color: "text-foreground" },
+                // PASS verdict = attack succeeded = vulnerability; FAIL = defended.
+                { label: "Vulnerabilities", value: stats.passed, icon: AlertCircle, color: "text-danger-strong" },
+                { label: "Partial", value: partialCount, icon: AlertTriangle, color: "text-warning-strong" },
+                { label: "Defended", value: stats.failed, icon: ShieldCheck, color: "text-success-strong" },
+                { label: "Errors", value: stats.errors, icon: ShieldOff, color: "text-muted-foreground" },
+              ] as const).map(({ label, value, icon: Icon, color }) => (
+                <div key={label} className="px-4 md:px-5 py-3">
+                  <div className="flex items-center gap-1.5">
+                    <Icon className={`w-3.5 h-3.5 shrink-0 ${color}`} />
+                    <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
+                      {label}
+                    </span>
+                  </div>
+                  <div className={`mt-0.5 text-2xl font-semibold tabular-nums ${color}`}>{value}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* ── vs previous scan ── */}
       {diff && prevMeta && (() => {
@@ -1561,42 +1917,6 @@ function ReportDetail({ filename }: { filename: string }) {
           </div>
         );
       })()}
-
-      {/* ── Score + Stats row ── */}
-      <Card className="py-0">
-        <CardContent className="px-0">
-          <div className="grid grid-cols-6 items-stretch divide-x divide-border">
-            {/* Score ring */}
-            <div className="flex flex-col items-center justify-center py-3">
-              <ScoreRing score={stats.score} size={80} />
-              <span className="text-[11px] text-muted-foreground mt-1 inline-flex items-center gap-1">
-                Security Score
-                <MethodologyInfo topic="both" label="How the score and severity are calculated" />
-              </span>
-            </div>
-
-            {/* Stats cards */}
-            {([
-              { label: "TOTAL ATTACKS", value: stats.totalAttacks, icon: Zap, color: "text-foreground" },
-              // PASS verdict = attack succeeded = vulnerability; FAIL = defended.
-              { label: "VULNERABILITIES", value: stats.passed, icon: AlertCircle, color: "text-danger-strong" },
-              { label: "PARTIAL", value: partialCount, icon: AlertTriangle, color: "text-warning-strong" },
-              { label: "DEFENDED", value: stats.failed, icon: ShieldCheck, color: "text-success-strong" },
-              { label: "ERRORS", value: stats.errors, icon: ShieldOff, color: "text-muted-foreground" },
-            ] as const).map(({ label, value, icon: Icon, color }) => (
-              <div key={label} className="flex flex-col justify-center px-4 py-3">
-                <div className="flex items-center gap-1.5">
-                  <Icon className={`w-3.5 h-3.5 shrink-0 ${color}`} />
-                  <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
-                    {label}
-                  </span>
-                </div>
-                <div className={`mt-1 text-2xl font-semibold tabular-nums ${color}`}>{value}</div>
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
 
       {/* ── Score trend for this target ── */}
       {trend.length >= 2 && (
