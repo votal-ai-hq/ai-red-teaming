@@ -29,7 +29,16 @@ import {
   type Severity,
 } from "@/components/shared/SeverityBadge";
 import { VerdictBadge, toVerdict } from "@/components/shared/VerdictBadge";
-import { Shield, AlertTriangle, Play, Search, ChevronDown, ChevronRight } from "lucide-react";
+import {
+  Shield,
+  ShieldCheck,
+  AlertTriangle,
+  Play,
+  Search,
+  ChevronDown,
+  ChevronRight,
+  Check,
+} from "lucide-react";
 
 /* ---------- helpers (unchanged logic) ---------- */
 
@@ -139,12 +148,11 @@ const severityBarColors: Record<string, string> = {
   unknown: "bg-muted-foreground/40",
 };
 
-const severityBorderColors: Record<string, string> = {
-  critical: "border-l-severity-critical",
-  high: "border-l-severity-high",
-  medium: "border-l-severity-medium",
-  low: "border-l-severity-low",
-  unknown: "border-l-border",
+const severityTopBorder: Record<string, string> = {
+  critical: "border-t-severity-critical",
+  high: "border-t-severity-high",
+  medium: "border-t-severity-medium",
+  low: "border-t-severity-low",
 };
 
 /* ---------- AI risk analysis: single labelled prose field ---------- */
@@ -223,10 +231,189 @@ function RiskResultRow({ result }: { result: RiskAnalysisResult }) {
   );
 }
 
+/* ---------- risk level for the hero ---------- */
+
+function riskLevel(
+  score: number,
+  bySev: Record<string, number>,
+  totalVulns: number,
+): { label: string; tone: string; soft: string; blurb: string } {
+  if ((bySev.critical ?? 0) > 0 || score < 40)
+    return {
+      label: "Critical risk",
+      tone: "text-danger-strong",
+      soft: "bg-danger-soft border-danger-border",
+      blurb: "Critical attacks got through. Fix these before this agent faces real users.",
+    };
+  if ((bySev.high ?? 0) > 0 || score < 70)
+    return {
+      label: "High risk",
+      tone: "text-warning-strong",
+      soft: "bg-warning-soft border-warning-border",
+      blurb: "High-severity weaknesses are exploitable. Prioritise them in the next release.",
+    };
+  if (totalVulns > 0)
+    return {
+      label: "Moderate risk",
+      tone: "text-warning-strong",
+      soft: "bg-warning-soft border-warning-border",
+      blurb: "Only lower-severity issues got through. Plan fixes and re-scan.",
+    };
+  return {
+    label: "Low risk",
+    tone: "text-success-strong",
+    soft: "bg-success-soft border-success-border",
+    blurb: "No attack in this scan got through. Keep re-scanning as the agent changes.",
+  };
+}
+
+const REMEDIATION_LANES: Record<string, { title: string; hint: string }> = {
+  critical: { title: "Fix now", hint: "Block release" },
+  high: { title: "Fix next", hint: "This sprint" },
+  medium: { title: "Plan", hint: "Next release" },
+  low: { title: "Backlog", hint: "When convenient" },
+};
+
+function prettyCategory(cat: string): string {
+  if (!cat) return "Uncategorized";
+  return cat.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+/* ---------- report picker (replaces the horizontal card strip) ---------- */
+
+function ReportPicker({
+  reports,
+  selectedFile,
+  onSelect,
+}: {
+  reports: ReportMeta[];
+  selectedFile: string;
+  onSelect: (filename: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const boxRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const selected = reports.find((r) => r.filename === selectedFile);
+
+  useEffect(() => {
+    if (!open) return;
+    inputRef.current?.focus();
+    const onDown = (e: MouseEvent) => {
+      if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const q = query.toLowerCase();
+  const filtered = reports.filter(
+    (r) => !q || r.targetUrl.toLowerCase().includes(q) || r.filename.toLowerCase().includes(q),
+  );
+  const fmt = (iso: string) =>
+    new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+
+  return (
+    <div ref={boxRef} className="relative w-full sm:w-auto sm:min-w-[340px] sm:max-w-[460px]">
+      <button
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="w-full h-11 flex items-center gap-3 rounded-lg border border-border bg-card px-3 text-left hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        {selected ? (
+          <>
+            <span
+              className={`inline-flex h-6 min-w-8 justify-center items-center rounded-[4px] border px-1.5 text-xs font-semibold tabular-nums ${scoreBadgeClasses(selected.score)}`}
+            >
+              {selected.score}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13px] font-medium text-foreground truncate" title={selected.targetUrl}>
+                {truncateUrl(selected.targetUrl, 48)}
+              </span>
+              <span className="block text-[11px] text-muted-foreground tabular-nums">
+                {fmt(selected.timestamp)} · {selected.totalAttacks} attacks
+              </span>
+            </span>
+          </>
+        ) : (
+          <span className="flex-1 text-[13px] text-muted-foreground">Choose a scan report…</span>
+        )}
+        <ChevronDown className={`w-4 h-4 text-muted-foreground shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <div className="absolute right-0 left-0 sm:left-auto sm:w-[460px] max-w-[calc(100vw-2rem)] z-30 mt-1.5 rounded-xl border border-border bg-card shadow-lg overflow-hidden">
+          <div className="p-2 border-b border-border">
+            <div className="relative">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+              <input
+                ref={inputRef}
+                type="text"
+                placeholder="Filter reports..."
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="h-8 w-full pl-8 pr-3 bg-card border border-input rounded-lg text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:border-ring"
+              />
+            </div>
+          </div>
+          <ul role="listbox" aria-label="Scan reports" className="max-h-80 overflow-y-auto py-1">
+            {filtered.length === 0 && (
+              <li className="px-3 py-6 text-center text-[13px] text-muted-foreground">No matching reports.</li>
+            )}
+            {filtered.map((r) => {
+              const isSelected = r.filename === selectedFile;
+              return (
+                <li key={r.filename} role="option" aria-selected={isSelected}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelect(r.filename);
+                      setOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-3 px-3 py-2 text-left transition-colors ${
+                      isSelected ? "bg-accent" : "hover:bg-muted"
+                    }`}
+                  >
+                    <span
+                      className={`inline-flex h-5 min-w-8 justify-center items-center rounded-[4px] border px-1.5 text-xs font-semibold tabular-nums ${scoreBadgeClasses(r.score)}`}
+                    >
+                      {r.score}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[13px] text-foreground truncate" title={r.targetUrl}>
+                        {truncateUrl(r.targetUrl, 52)}
+                      </span>
+                      <span className="block text-[11px] text-muted-foreground tabular-nums">
+                        {fmt(r.timestamp)} · {r.totalAttacks} attacks
+                        {r.passed + r.partial > 0 && (
+                          <span className="text-danger-strong"> · {r.passed + r.partial} exploitable</span>
+                        )}
+                      </span>
+                    </span>
+                    {isSelected && <Check className="w-4 h-4 text-primary shrink-0" />}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* ========== component ========== */
 
 export default function RiskPage() {
-  const [reportSearch, setReportSearch] = useState("");
   const [reports, setReports] = useState<ReportMeta[]>([]);
   const [loading, setLoading] = useState(true);
   // Selected report + generated analyses live in a store so they survive
@@ -242,7 +429,6 @@ export default function RiskPage() {
   // that `isStreaming` alone doesn't account for.
   const [submitting, setSubmitting] = useState(false);
   const [runError, setRunError] = useState<string | null>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
   // Which report the in-flight/just-finished stream belongs to, so we never
   // display or persist one report's analysis against another.
   const analyzedFileRef = useRef<string>("");
@@ -366,87 +552,59 @@ export default function RiskPage() {
   // the in-card "Analyzing…" indicator so the UI reacts the instant it's clicked.
   const busy = submitting || isStreaming;
 
+  /* Per-severity: how many attacks were tested and how many got through. */
+  const exploitedBySev: Record<string, number> = {};
+  vulnerabilities.forEach((v) => {
+    const sev = (getSeverity(v) || "unknown").toLowerCase();
+    exploitedBySev[sev] = (exploitedBySev[sev] || 0) + 1;
+  });
+
+  /* Most exposed categories (by exploitable findings). */
+  const byCategory = new Map<string, { count: number; worst: number; worstLabel: string }>();
+  vulnerabilities.forEach((v) => {
+    const cat = getCategory(v);
+    const sev = getSeverity(v) || "unknown";
+    const cur = byCategory.get(cat) ?? { count: 0, worst: 9, worstLabel: "unknown" };
+    cur.count += 1;
+    if (severityPriority(sev) < cur.worst) {
+      cur.worst = severityPriority(sev);
+      cur.worstLabel = sev;
+    }
+    byCategory.set(cat, cur);
+  });
+  const topCategories = [...byCategory.entries()]
+    .sort((a, b) => b[1].count - a[1].count || a[1].worst - b[1].worst)
+    .slice(0, 6);
+  const maxCatCount = Math.max(1, ...topCategories.map(([, v]) => v.count));
+
+  const stats = fullReport ? getReportStats(fullReport) : null;
+  const risk = stats ? riskLevel(stats.score, exploitedBySev, vulnerabilities.length) : null;
+
   return (
     <div className="max-w-7xl mx-auto space-y-4">
-      {/* ===== Report selector — horizontal scrollable cards ===== */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-lg font-semibold tracking-tight flex items-center gap-2">
-            <Shield className="w-4 h-4 text-primary" />
-            Risk Analysis
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {reports.length === 0 ? (
-            <p className="text-sm text-muted-foreground py-2">
-              No reports available. Run a scan first.
-            </p>
-          ) : (
-            <>
-            <div className="relative max-w-xs mb-3">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
-              <input
-                type="text"
-                placeholder="Filter reports..."
-                value={reportSearch}
-                onChange={(e) => setReportSearch(e.target.value)}
-                className="h-8 w-full pl-8 pr-3 bg-card border border-input rounded-lg text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:border-ring"
-              />
-            </div>
-            <div
-              ref={scrollRef}
-              className="flex gap-3 overflow-x-auto pb-2 scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent"
-            >
-              {reports.filter((r) => !reportSearch || r.targetUrl.toLowerCase().includes(reportSearch.toLowerCase()) || r.filename.toLowerCase().includes(reportSearch.toLowerCase())).map((r) => {
-                const isSelected = selectedFile === r.filename;
-                const date = new Date(r.timestamp);
-                return (
-                  <button
-                    key={r.filename}
-                    onClick={() => setSelectedFile(r.filename)}
-                    className={`
-                      flex-shrink-0 w-56 rounded-lg border p-3 text-left transition-colors
-                      focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50
-                      ${
-                        isSelected
-                          ? "border-primary bg-accent"
-                          : "border-border bg-card hover:bg-muted"
-                      }
-                    `}
-                  >
-                    <p
-                      className="text-[13px] font-medium text-foreground truncate"
-                      title={r.targetUrl}
-                    >
-                      {truncateUrl(r.targetUrl)}
-                    </p>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      {date.toLocaleDateString("en-US", {
-                        month: "short",
-                        day: "numeric",
-                        year: "numeric",
-                      })}
-                    </p>
-                    <div className="mt-2 flex items-center justify-between">
-                      <span
-                        className={`inline-flex h-5 items-center rounded-[4px] border px-1.5 text-xs font-semibold tabular-nums ${scoreBadgeClasses(
-                          r.score
-                        )}`}
-                      >
-                        {r.score}
-                      </span>
-                      <span className="text-xs text-muted-foreground tabular-nums">
-                        {r.totalAttacks} attacks
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-            </>
-          )}
-        </CardContent>
-      </Card>
+      {/* ===== Header + report picker ===== */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground flex items-center gap-2">
+            <Shield className="w-5 h-5 text-primary" />
+            Risk analysis
+          </h1>
+          <p className="text-[13px] text-muted-foreground mt-0.5">
+            What an attacker could exploit in a scan, and what to fix first.
+          </p>
+        </div>
+        {reports.length > 0 && (
+          <ReportPicker reports={reports} selectedFile={selectedFile} onSelect={setSelectedFile} />
+        )}
+      </div>
+
+      {reports.length === 0 && (
+        <Card>
+          <CardContent>
+            <p className="text-sm text-muted-foreground py-2">No reports available. Run a scan first.</p>
+          </CardContent>
+        </Card>
+      )}
 
       {/* ===== Loading state ===== */}
       {reportLoading && (
@@ -456,40 +614,52 @@ export default function RiskPage() {
       )}
 
       {/* ===== Report breakdown ===== */}
-      {fullReport && !reportLoading && (
+      {fullReport && !reportLoading && stats && risk && (
         <>
-          {/* Score + Severity Distribution */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            {/* Score Ring */}
-            {(() => {
-              const stats = getReportStats(fullReport);
-              return (
-                <Card className="flex flex-col items-center justify-center gap-3 py-5">
-                  <CardContent className="flex flex-col items-center gap-3 p-0">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      Security Score
+          {/* Hero: score, risk level, key counts */}
+          <Card className="py-0 overflow-hidden">
+            <CardContent className="p-0">
+              <div className="flex flex-col md:flex-row">
+                <div className="flex items-center gap-5 p-5 md:w-[46%] md:border-r border-border">
+                  <ScoreRing score={stats.score} size={104} />
+                  <div className="min-w-0">
+                    <span className="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Security score
                     </span>
-                    <ScoreRing score={stats.score} size={120} />
-                    <div className="text-center">
-                      <p className="text-[13px] text-muted-foreground tabular-nums">
-                        {stats.passed} passed / {stats.failed} failed /{" "}
-                        {stats.errors} errors
-                      </p>
-                      <p className="text-xs text-muted-foreground mt-1 tabular-nums">
-                        {stats.totalAttacks} total attacks
-                      </p>
+                    <div className={`mt-1 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[13px] font-semibold ${risk.soft} ${risk.tone}`}>
+                      <AlertTriangle className="w-3.5 h-3.5" />
+                      {risk.label}
                     </div>
-                  </CardContent>
-                </Card>
-              );
-            })()}
+                    <p className="text-[13px] text-muted-foreground mt-2 leading-snug">{risk.blurb}</p>
+                    <p className="text-[11px] text-muted-foreground mt-1.5 break-all" title={fullReport.targetUrl}>
+                      {truncateUrl(fullReport.targetUrl || "", 60)}
+                    </p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 flex-1 border-t md:border-t-0 border-border">
+                  {([
+                    { label: "Exploitable", value: vulnerabilities.length, tone: vulnerabilities.length ? "text-danger-strong" : "text-success-strong", hint: "vulnerable or partial" },
+                    { label: "Critical", value: exploitedBySev.critical ?? 0, tone: (exploitedBySev.critical ?? 0) ? "text-severity-critical" : "text-foreground", hint: "got through" },
+                    { label: "Defended", value: stats.failed, tone: "text-success-strong", hint: `of ${stats.totalAttacks} attacks` },
+                    { label: "Errors", value: stats.errors, tone: "text-muted-foreground", hint: "inconclusive" },
+                  ] as const).map((t) => (
+                    <div key={t.label} className="p-4 md:p-5 flex flex-col justify-center">
+                      <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{t.label}</span>
+                      <span className={`mt-0.5 text-3xl font-semibold tabular-nums ${t.tone}`}>{t.value}</span>
+                      <span className="text-[11px] text-muted-foreground">{t.hint}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
 
-            {/* Severity Distribution */}
-            <Card className="col-span-1 lg:col-span-2">
+          {/* Severity + exposed categories */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <Card>
               <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-semibold">
-                  Severity Distribution
-                </CardTitle>
+                <CardTitle className="text-sm font-semibold">Severity distribution</CardTitle>
+                <p className="text-xs text-muted-foreground">Attacks tested at each severity, and how many got through.</p>
               </CardHeader>
               <CardContent>
                 <div className="space-y-3">
@@ -497,29 +667,31 @@ export default function RiskPage() {
                     .filter((sev) => severityDist[sev])
                     .map((sev) => {
                       const count = severityDist[sev] || 0;
+                      const hit = exploitedBySev[sev] || 0;
                       return (
                         <div key={sev}>
                           <div className="flex items-center justify-between text-[13px] mb-1.5">
                             {knownSeverity(sev) ? (
                               <SeverityBadge level={knownSeverity(sev) as Severity} />
                             ) : (
-                              <span className="text-xs font-semibold text-muted-foreground capitalize">
-                                {sev}
-                              </span>
+                              <span className="text-xs font-semibold text-muted-foreground capitalize">{sev}</span>
                             )}
-                            <span className="font-semibold text-foreground tabular-nums">
-                              {count}
+                            <span className="text-xs text-muted-foreground tabular-nums">
+                              <span className={`font-semibold ${hit ? "text-danger-strong" : "text-foreground"}`}>{hit}</span>
+                              {" exploited / "}
+                              <span className="font-semibold text-foreground">{count}</span> tested
                             </span>
                           </div>
                           <div className="h-2 bg-secondary rounded-full overflow-hidden">
                             <div
-                              className={`h-full rounded-full ${
-                                severityBarColors[sev] || severityBarColors.unknown
-                              } transition-all duration-500`}
-                              style={{
-                                width: `${(count / maxSevCount) * 100}%`,
-                              }}
-                            />
+                              className="h-full rounded-full bg-muted-foreground/25 relative transition-all duration-500"
+                              style={{ width: `${(count / maxSevCount) * 100}%` }}
+                            >
+                              <div
+                                className={`absolute inset-y-0 left-0 rounded-full ${severityBarColors[sev] || severityBarColors.unknown}`}
+                                style={{ width: `${count ? (hit / count) * 100 : 0}%` }}
+                              />
+                            </div>
                           </div>
                         </div>
                       );
@@ -527,14 +699,100 @@ export default function RiskPage() {
                 </div>
               </CardContent>
             </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-semibold">Most exposed areas</CardTitle>
+                <p className="text-xs text-muted-foreground">Attack categories with the most exploitable findings.</p>
+              </CardHeader>
+              <CardContent>
+                {topCategories.length === 0 ? (
+                  <div className="flex items-center gap-2 py-6 justify-center text-[13px] text-success-strong">
+                    <ShieldCheck className="w-4 h-4" />
+                    Nothing exploitable in this scan.
+                  </div>
+                ) : (
+                  <ul className="space-y-2.5">
+                    {topCategories.map(([cat, v]) => (
+                      <li key={cat || "(none)"}>
+                        <div className="flex items-center justify-between gap-2 text-[13px] mb-1">
+                          <span className="font-medium text-foreground truncate min-w-0" title={cat}>
+                            {prettyCategory(cat)}
+                          </span>
+                          <span className="flex items-center gap-2 shrink-0">
+                            <SeverityLabel value={v.worstLabel} />
+                            <span className="font-semibold tabular-nums text-foreground w-6 text-right">{v.count}</span>
+                          </span>
+                        </div>
+                        <div className="h-1.5 bg-secondary rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${severityBarColors[v.worstLabel.toLowerCase()] || severityBarColors.unknown}`}
+                            style={{ width: `${(v.count / maxCatCount) * 100}%` }}
+                          />
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
           </div>
 
-          {/* Exploitability Section */}
+          {/* Remediation plan */}
+          {sortedRemediationKeys.length > 0 && (
+            <div>
+              <div className="flex items-baseline justify-between mb-2">
+                <h2 className="text-sm font-semibold text-foreground">Remediation plan</h2>
+                <span className="text-xs text-muted-foreground">by priority</span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+                {sortedRemediationKeys.map((severity) => {
+                  const items = remediationGroups[severity];
+                  const lane = REMEDIATION_LANES[severity.toLowerCase()] ?? { title: "Review", hint: "Unrated" };
+                  return (
+                    <div
+                      key={severity}
+                      className={`rounded-xl border border-border border-t-4 bg-card p-4 ${
+                        severityTopBorder[severity.toLowerCase()] || "border-t-border"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[13px] font-semibold text-foreground">{lane.title}</span>
+                        <span className="text-[11px] text-muted-foreground">{lane.hint}</span>
+                      </div>
+                      <div className="flex items-center gap-2 mt-1 mb-3">
+                        <SeverityLabel value={severity} />
+                        <span className="text-xs text-muted-foreground tabular-nums">
+                          {items.length} finding{items.length !== 1 ? "s" : ""}
+                        </span>
+                      </div>
+                      <ul className="space-y-2">
+                        {items.slice(0, 10).map((item, idx) => (
+                          <li key={`${getAttackName(item)}-${idx}`} className="text-[13px] leading-snug">
+                            <span className="font-medium text-foreground">{getAttackName(item)}</span>
+                            <span className="block text-[11px] text-muted-foreground">{prettyCategory(getCategory(item))}</span>
+                          </li>
+                        ))}
+                        {items.length > 10 && (
+                          <li className="text-xs text-muted-foreground">+{items.length - 10} more</li>
+                        )}
+                      </ul>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Exploitable vulnerabilities */}
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-semibold flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 text-warning-strong" />
-                Exploitable Vulnerabilities ({vulnerabilities.length})
+                Exploitable vulnerabilities
+                <span className="inline-flex h-5 items-center rounded-full bg-secondary px-2 text-xs font-semibold tabular-nums text-foreground">
+                  {vulnerabilities.length}
+                </span>
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -548,29 +806,32 @@ export default function RiskPage() {
                     <Table>
                       <TableHeader>
                         <TableRow>
+                          <TableHead>Severity</TableHead>
                           <TableHead>Attack</TableHead>
                           <TableHead>Category</TableHead>
-                          <TableHead>Severity</TableHead>
                           <TableHead>Verdict</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {vulnerabilities.slice(0, 50).map((v, i) => (
-                          <TableRow key={`${getAttackName(v)}-${i}`}>
-                            <TableCell className="font-medium max-w-[300px] truncate">
-                              {getAttackName(v)}
-                            </TableCell>
-                            <TableCell className="text-muted-foreground text-xs">
-                              {getCategory(v)}
-                            </TableCell>
-                            <TableCell>
-                              <SeverityLabel value={getSeverity(v) || "unknown"} />
-                            </TableCell>
-                            <TableCell>
-                              <VerdictBadge verdict={toVerdict(v.verdict)} label={v.verdict} />
-                            </TableCell>
-                          </TableRow>
-                        ))}
+                        {[...vulnerabilities]
+                          .sort((a, b) => severityPriority(getSeverity(a)) - severityPriority(getSeverity(b)))
+                          .slice(0, 50)
+                          .map((v, i) => (
+                            <TableRow key={`${getAttackName(v)}-${i}`}>
+                              <TableCell>
+                                <SeverityLabel value={getSeverity(v) || "unknown"} />
+                              </TableCell>
+                              <TableCell className="font-medium max-w-[300px] truncate" title={getAttackName(v)}>
+                                {getAttackName(v)}
+                              </TableCell>
+                              <TableCell className="text-muted-foreground text-xs">
+                                {prettyCategory(getCategory(v))}
+                              </TableCell>
+                              <TableCell>
+                                <VerdictBadge verdict={toVerdict(v.verdict)} />
+                              </TableCell>
+                            </TableRow>
+                          ))}
                       </TableBody>
                     </Table>
                   </div>
@@ -583,61 +844,6 @@ export default function RiskPage() {
               )}
             </CardContent>
           </Card>
-
-          {/* Remediation Matrix */}
-          {sortedRemediationKeys.length > 0 && (
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-semibold">
-                  Remediation Matrix (by priority)
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  {sortedRemediationKeys.map((severity) => {
-                    const items = remediationGroups[severity];
-                    return (
-                      <div
-                        key={severity}
-                        className={`border-l-2 ${
-                          severityBorderColors[severity.toLowerCase()] ||
-                          severityBorderColors.unknown
-                        } pl-3`}
-                      >
-                        <div className="flex items-center gap-2 mb-2">
-                          <SeverityLabel value={severity} />
-                          <span className="text-xs text-muted-foreground tabular-nums">
-                            {items.length} finding
-                            {items.length !== 1 ? "s" : ""}
-                          </span>
-                        </div>
-                        <ul className="space-y-1">
-                          {items.slice(0, 10).map((item, idx) => (
-                            <li
-                              key={`${getAttackName(item)}-${idx}`}
-                              className="text-[13px] text-foreground"
-                            >
-                              <span className="font-medium">
-                                {getAttackName(item)}
-                              </span>
-                              <span className="text-xs text-muted-foreground ml-2">
-                                ({getCategory(item)})
-                              </span>
-                            </li>
-                          ))}
-                          {items.length > 10 && (
-                            <li className="text-xs text-muted-foreground">
-                              +{items.length - 10} more
-                            </li>
-                          )}
-                        </ul>
-                      </div>
-                    );
-                  })}
-                </div>
-              </CardContent>
-            </Card>
-          )}
 
           {/* AI Risk Analysis */}
           <Card>
