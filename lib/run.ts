@@ -875,7 +875,7 @@ async function runRedTeamImpl(
   log("config", `Target: ${targetLabel}`);
   log("config", `Attack mode: ${config.attackConfig.attackMode ?? "balanced"}`);
 
-  // Filter modules
+  // Filter modules (countActiveCategories mirrors this for pre-scan estimates)
   const moduleSet =
     (config.target.type ?? "http_agent") === "mcp" ? MCP_MODULES : ALL_MODULES;
   const enabledSet = config.attackConfig.enabledCategories;
@@ -1791,4 +1791,20 @@ async function runRedTeamImpl(
   clearCheckpoint(config);
 
   return { report, jsonPath, mdPath };
+}
+
+/**
+ * How many attack modules a scan with this config will plan, before any
+ * applicability gating: the same selection runRedTeam makes (hardcoded
+ * modules for the target type, filtered to enabledCategories, plus a dynamic
+ * module for each enabled category without one). Used by pre-scan estimates.
+ */
+export function countActiveCategories(config: Config): number {
+  const moduleSet =
+    (config.target.type ?? "http_agent") === "mcp" ? MCP_MODULES : ALL_MODULES;
+  const enabledSet = config.attackConfig.enabledCategories;
+  if (!enabledSet?.length) return moduleSet.length;
+  const active = moduleSet.filter((m) => enabledSet.includes(m.category));
+  const covered = new Set(active.map((m) => m.category));
+  return active.length + enabledSet.filter((cat) => !covered.has(cat)).length;
 }

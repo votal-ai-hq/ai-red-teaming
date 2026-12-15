@@ -42,6 +42,12 @@ function num(v: string | undefined, fallback: number): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
+export interface EstimateOptions {
+  /** Measured target response time in seconds (e.g. from a connection test);
+   *  replaces the calibrated AVG_HTTP_SEC default. */
+  httpSec?: number;
+}
+
 export interface RunEstimate {
   plannedAttacks: number;
   refinedExpected: number;
@@ -91,6 +97,7 @@ export function estimatePreRun(
   config: Config,
   numCategories: number,
   totalAvailableStrategies: number,
+  opts: EstimateOptions = {},
 ): RunEstimate {
   const ac = config.attackConfig;
   const enabledStratLen =
@@ -147,6 +154,7 @@ export function estimatePreRun(
     { singleTurn, predefinedMt, adaptiveMt, pairSeeds },
     plannedAttacks,
     true,
+    opts,
   );
   est.mode = {
     isFullPool,
@@ -162,7 +170,11 @@ export function estimatePreRun(
   return est;
 }
 
-export function estimateRun(attacks: Attack[], config: Config): RunEstimate {
+export function estimateRun(
+  attacks: Attack[],
+  config: Config,
+  opts: EstimateOptions = {},
+): RunEstimate {
   const maxMultiTurnSteps = config.attackConfig.maxMultiTurnSteps ?? 5;
   const adaptiveEnabled =
     !!config.attackConfig.enableAdaptiveMultiTurn &&
@@ -199,6 +211,7 @@ export function estimateRun(attacks: Attack[], config: Config): RunEstimate {
     { singleTurn, predefinedMt, adaptiveMt, predefinedHttp, pairSeeds },
     attacks.length,
     false,
+    opts,
   );
 }
 
@@ -213,7 +226,12 @@ function buildEstimate(
   },
   plannedAttacks: number,
   isPreRun: boolean,
+  opts: EstimateOptions = {},
 ): RunEstimate {
+  const httpSec =
+    opts.httpSec !== undefined && Number.isFinite(opts.httpSec) && opts.httpSec >= 0
+      ? opts.httpSec
+      : AVG_HTTP_SEC;
   const concurrency = Math.max(1, config.attackConfig.categoryParallelism ?? 1);
   const delaySec = (config.attackConfig.delayBetweenRequestsMs || 0) / 1000;
   const maxMultiTurnSteps = config.attackConfig.maxMultiTurnSteps ?? 5;
@@ -255,7 +273,7 @@ function buildEstimate(
 
   // Total work time (seconds). Judge runs per HTTP step in multi-turn paths.
   const totalHttpExpected = httpExpected + refinedHttpExpected;
-  const httpTime = totalHttpExpected * AVG_HTTP_SEC;
+  const httpTime = totalHttpExpected * httpSec;
   const judgeTime = totalHttpExpected * AVG_JUDGE_SEC;
   const adaptiveGenTime =
     (adaptiveMt + refinedExpected) *

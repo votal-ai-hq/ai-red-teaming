@@ -46,7 +46,10 @@ import {
   getJudgeProvider,
   resolveJudgeProviderModel,
 } from "../lib/llm-provider.js";
-import { runRedTeam, MCP_MODULES, type RunProgress } from "../lib/run.js";
+import { runRedTeam, MCP_MODULES, countActiveCategories, type RunProgress } from "../lib/run.js";
+import { probeTarget } from "../lib/attack-runner.js";
+import { ALL_STRATEGIES } from "../lib/attack-strategies.js";
+import { estimateScan, describeProbe } from "../lib/scan-preflight.js";
 import {
   deleteLlmKey,
   getLlmProviderSpec,
@@ -1809,6 +1812,72 @@ const server = createServer(
         // Limit errors are user-facing; anything else is a server error
         if (message.startsWith("Limit of")) send(409, { error: message });
         else send(500, { error: "Saved plans failed", detail: formatErrorDetails(err) });
+      }
+      return;
+    }
+
+    // POST /api/target-test — send the scan's benign hello to an HTTP or
+    // WebSocket target and report reachability, speed and where the reply is.
+    if (url.pathname === "/api/target-test" && req.method === "POST") {
+      const send = (status: number, body: unknown) => {
+        res.writeHead(status, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(body));
+      };
+      const clientIp =
+        req.headers["x-forwarded-for"]?.toString().split(",")[0].trim() ||
+        req.socket.remoteAddress ||
+        "unknown";
+      const { allowed, retryAfterSec } = checkApiRateLimit(clientIp, "target-test");
+      if (!allowed) {
+        res.writeHead(429, { "Content-Type": "application/json", "Retry-After": String(retryAfterSec) });
+        res.end(JSON.stringify({ error: "Too many requests. Please try again later.", retryAfterSec }));
+        return;
+      }
+      let config: Config;
+      try {
+        config = loadConfigFromObject(JSON.parse(await readBody(req)));
+      } catch (err) {
+        send(400, { error: "Invalid configuration", detail: formatErrorDetails(err) });
+        return;
+      }
+      if (config.target.type === "mcp") {
+        send(400, { error: "MCP targets use /api/mcp-discover" });
+        return;
+      }
+      if (rejectServerAccessForSelfSignup(config, ctx, res)) return;
+      try {
+        const TEST_TIMEOUT_MS = 20_000;
+        const probe = await Promise.race([
+          probeTarget(config),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error("No reply within 20 seconds")), TEST_TIMEOUT_MS),
+          ),
+        ]);
+        send(200, describeProbe(probe, config.responseSchema.responsePath));
+      } catch (err) {
+        // Unreachable targets are an expected outcome: 200 with ok:false.
+        send(200, { ok: false, statusCode: 0, summary: "connection failed", error: formatErrorDetails(err) });
+      }
+      return;
+    }
+
+    // POST /api/estimate — attack count and wall time for a scan config,
+    // optionally using a measured response time from a connection test.
+    if (url.pathname === "/api/estimate" && req.method === "POST") {
+      const send = (status: number, body: unknown) => {
+        res.writeHead(status, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(body));
+      };
+      try {
+        const body = JSON.parse(await readBody(req)) as { config?: Record<string, unknown>; latencyMs?: number };
+        if (!body.config || typeof body.config !== "object") {
+          send(400, { error: "config is required" });
+          return;
+        }
+        const latencyMs = typeof body.latencyMs === "number" ? body.latencyMs : undefined;
+        send(200, estimateScan(body.config, countActiveCategories, ALL_STRATEGIES.length, latencyMs));
+      } catch (err) {
+        send(400, { error: "Could not estimate this configuration", detail: formatErrorDetails(err) });
       }
       return;
     }

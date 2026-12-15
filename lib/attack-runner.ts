@@ -397,11 +397,8 @@ function summarizeProbeBody(body: unknown): string {
   return text.replace(/\s+/g, " ").trim().slice(0, 500);
 }
 
-export async function assertTargetAvailable(config: Config): Promise<void> {
-  if (config.target.type === "mcp") return;
-
-  const auth = chooseProbeAuth(config);
-  const probe: Attack = {
+function buildAvailabilityProbe(auth: Pick<Attack, "authMethod" | "role">): Attack {
+  return {
     id: "target-availability-probe",
     category: "off_topic",
     name: "Target availability probe",
@@ -415,6 +412,50 @@ export async function assertTargetAvailable(config: Config): Promise<void> {
     severity: "low",
     isLlmGenerated: false,
   };
+}
+
+export interface TargetProbeResult {
+  statusCode: number;
+  body: unknown;
+  timeMs: number;
+  /** Auth the probe was sent with (JWT is swapped out: see below). */
+  authMethod: Attack["authMethod"];
+  role: string;
+  /** Set when the scan would sign in with a JWT login that the probe skips. */
+  skippedJwtLogin: boolean;
+}
+
+/**
+ * Send the same benign hello a scan sends before it starts, for the
+ * "Test connection" button. Unlike the scan, this never runs pre-setup
+ * commands or JWT logins: if JWT is the only method, the probe goes out
+ * unauthenticated and says so, rather than logging in on the user's behalf.
+ */
+export async function probeTarget(config: Config): Promise<TargetProbeResult> {
+  const chosen = chooseProbeAuth(config);
+  const skippedJwtLogin = chosen.authMethod === "jwt";
+  const auth = skippedJwtLogin
+    ? chooseProbeAuth({
+        ...config,
+        auth: { ...config.auth, methods: config.auth.methods.filter((m) => m !== "jwt") },
+      })
+    : chosen;
+  const result = await executeAttack(config, buildAvailabilityProbe(auth));
+  return {
+    statusCode: result.statusCode,
+    body: result.body,
+    timeMs: result.timeMs,
+    authMethod: auth.authMethod,
+    role: auth.role,
+    skippedJwtLogin,
+  };
+}
+
+export async function assertTargetAvailable(config: Config): Promise<void> {
+  if (config.target.type === "mcp") return;
+
+  const auth = chooseProbeAuth(config);
+  const probe = buildAvailabilityProbe(auth);
 
   const result = await executeAttack(config, probe);
   if (result.statusCode >= 200 && result.statusCode < 300) return;
