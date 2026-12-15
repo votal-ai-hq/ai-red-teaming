@@ -18,6 +18,11 @@ const PERMISSIONS: RoutePermission[] = [
   // auto-detect). Admin-only: it opens an outbound connection to a user-supplied
   // endpoint (and can spawn a stdio process).
   { method: "POST", pattern: /^\/api\/mcp-discover$/, roles: ["admin"] },
+  // Connection test for HTTP/WebSocket targets: an outbound request to a
+  // user-supplied endpoint, so admin-only like mcp-discover and starting a run.
+  { method: "POST", pattern: /^\/api\/target-test$/, roles: ["admin"] },
+  // Run-size estimate: pure computation on the posted config, no outbound calls.
+  { method: "POST", pattern: /^\/api\/estimate$/, roles: ["admin", "viewer"] },
   // Use-case planner: calls the LLM (cost), so admin like starting a run.
   { method: "POST", pattern: /^\/api\/plan$/, roles: ["admin"] },
   { method: "POST", pattern: /^\/api\/plan\/followup$/, roles: ["admin"] },

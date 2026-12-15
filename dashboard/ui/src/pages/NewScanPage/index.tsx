@@ -5,7 +5,14 @@ import { keySourceFor, listLlmKeys, type LlmKeysResponse } from "@/api/settings"
 import { createRun, getRuns } from "@/api/runs";
 import { UseCasePlanner, type ApprovedPlan } from "./UseCasePlanner";
 import type { RunMeta } from "@/api/types";
-import { getReference, discoverMcp } from "@/api/reference";
+import {
+  getReference,
+  discoverMcp,
+  testTarget,
+  estimateScan,
+  type TargetTestResult,
+  type ScanEstimateResult,
+} from "@/api/reference";
 import { CompliancePresets } from "@/components/shared/CompliancePresets";
 import { apiFetch } from "@/api/client";
 import {
@@ -344,6 +351,162 @@ function Drawer({
   );
 }
 
+function formatDuration(sec: number): string {
+  if (sec < 60) return "under a minute";
+  const m = Math.round(sec / 60);
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  const mm = m % 60;
+  if (h >= 24) {
+    const d = Math.floor(h / 24);
+    const hh = h % 24;
+    return hh ? `${d} d ${hh} h` : `${d} d`;
+  }
+  return mm ? `${h} h ${mm} min` : `${h} h`;
+}
+
+/** Live run-size forecast in the summary rail. */
+function EstimateBox({ estimate }: { estimate: ScanEstimateResult | null }) {
+  if (!estimate) return null;
+  if (!estimate.estimate) {
+    return (
+      <div className="mt-3 rounded-lg bg-secondary px-3 py-2.5 text-xs text-muted-foreground">
+        Runs only the dataset&rsquo;s cases, so its size is the dataset&rsquo;s row count.
+      </div>
+    );
+  }
+  const e = estimate.estimate;
+  const t = e.wallTimeSec;
+  return (
+    <div className="mt-3 rounded-lg bg-secondary px-3 py-2.5 text-xs">
+      <div className="flex justify-between gap-2 py-0.5">
+        <span className="text-muted-foreground">Estimated time</span>
+        <span className="font-semibold text-foreground tabular-nums">~{formatDuration(t.expected)}</span>
+      </div>
+      <div className="flex justify-between gap-2 py-0.5">
+        <span className="text-muted-foreground">Attacks</span>
+        <span className="font-semibold text-foreground tabular-nums">
+          ≈ {Math.round(e.totalAttacksExpected).toLocaleString()}
+          {estimate.extraPlannedCases > 0 && ` + ${estimate.extraPlannedCases} planned`}
+        </span>
+      </div>
+      <div className="flex justify-between gap-2 py-0.5">
+        <span className="text-muted-foreground">Requests to your agent</span>
+        <span className="font-semibold text-foreground tabular-nums">≈ {Math.round(e.httpCalls.expected).toLocaleString()}</span>
+      </div>
+      <p className="mt-1.5 text-[11px] leading-snug text-muted-foreground">
+        Likely {formatDuration(t.min)} to {formatDuration(t.max)}.{" "}
+        {estimate.usedMeasuredLatency
+          ? "Uses your agent's measured reply time."
+          : "Assumes ~2.5 s replies; test the connection for a closer figure."}
+      </p>
+    </div>
+  );
+}
+
+/** "Test connection" for HTTP and WebSocket targets, with what came back. */
+function ConnectionTest({
+  result,
+  testing,
+  disabled,
+  onTest,
+  onUsePath,
+  onOpenLogin,
+}: {
+  result: TargetTestResult | null;
+  testing: boolean;
+  disabled: boolean;
+  onTest: () => void;
+  onUsePath: (path: string, excerpt: string) => void;
+  onOpenLogin: () => void;
+}) {
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={onTest}
+          disabled={disabled}
+          className="inline-flex h-8 items-center gap-1.5 px-3 text-xs font-medium text-foreground border border-border bg-card rounded-lg hover:bg-muted transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {testing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Globe className="w-3.5 h-3.5" />}
+          {testing ? "Sending a hello…" : "Test connection"}
+        </button>
+        <span className="text-[11px] text-muted-foreground">Sends one harmless hello, the same one a scan sends first.</span>
+      </div>
+
+      {result && result.ok && result.replyFound && (
+        <div role="status" className="rounded-lg border border-success-border bg-success-soft px-3 py-2.5 text-xs">
+          <div className="flex items-center gap-1.5 font-semibold text-success-strong">
+            <CheckCircle className="w-3.5 h-3.5" />
+            Connected · replied in {result.timeMs} ms ({result.summary})
+          </div>
+          {result.replyExcerpt && (
+            <p className="mt-1.5 ml-5 text-foreground">
+              &ldquo;{result.replyExcerpt}&rdquo;
+              <span className="text-muted-foreground"> · reply read from <code className="font-mono text-[11px]">{result.replyPath}</code></span>
+            </p>
+          )}
+          {result.auth?.skippedJwtLogin && (
+            <p className="mt-1 ml-5 text-muted-foreground">The test doesn&rsquo;t do the JWT login; the scan logs in first.</p>
+          )}
+        </div>
+      )}
+
+      {result && result.ok && !result.replyFound && (
+        <div role="status" className="rounded-lg border border-warning-border bg-warning-soft px-3 py-2.5 text-xs">
+          <div className="flex items-center gap-1.5 font-semibold text-warning-strong">
+            <AlertCircle className="w-3.5 h-3.5" />
+            Connected in {result.timeMs} ms, but the reply isn&rsquo;t at <code className="font-mono">{result.replyPath}</code>
+          </div>
+          {result.suggestions && result.suggestions.length > 0 ? (
+            <div className="mt-2 ml-5 space-y-1.5">
+              <p className="text-muted-foreground">Found text here. Use the one that is the agent&rsquo;s answer:</p>
+              {result.suggestions.map((sug) => (
+                <div key={sug.path} className="flex items-start gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onUsePath(sug.path, sug.excerpt)}
+                    className="shrink-0 rounded-md border border-border bg-card px-2 py-0.5 font-medium text-primary hover:bg-muted"
+                  >
+                    Use
+                  </button>
+                  <span className="min-w-0">
+                    <code className="font-mono text-[11px] text-foreground">{sug.path}</code>
+                    <span className="text-muted-foreground"> · &ldquo;{sug.excerpt}&rdquo;</span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            result.bodyExcerpt && <p className="mt-1.5 ml-5 font-mono text-[11px] text-muted-foreground break-all">{result.bodyExcerpt}</p>
+          )}
+        </div>
+      )}
+
+      {result && !result.ok && (
+        <div role="alert" className="rounded-lg border border-danger-border bg-danger-soft px-3 py-2.5 text-xs text-danger-strong">
+          <div className="flex items-center gap-1.5 font-semibold">
+            <AlertCircle className="w-3.5 h-3.5" />
+            Couldn&rsquo;t reach the agent ({result.summary})
+          </div>
+          {(result.error || result.bodyExcerpt) && (
+            <p className="mt-1.5 ml-5 font-mono text-[11px] break-all">{result.error || result.bodyExcerpt}</p>
+          )}
+          {(result.statusCode === 401 || result.statusCode === 403) && (
+            <p className="mt-1 ml-5">
+              It may need a login.{" "}
+              <button type="button" onClick={onOpenLogin} className="font-semibold underline">
+                Set up login
+              </button>
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function FieldRow({
   label,
   hint,
@@ -593,6 +756,11 @@ export default function NewScanPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  // Connection test (HTTP/WebSocket) and the live run-size estimate.
+  const [connTest, setConnTest] = useState<TargetTestResult | null>(null);
+  const [connTesting, setConnTesting] = useState(false);
+  const [estimate, setEstimate] = useState<ScanEstimateResult | null>(null);
+
   // "Plan with AI" opens by itself when following up a scan or re-running a saved plan.
   const [plannerOpen, setPlannerOpen] = useState(!!followUp || !!savedPlanId);
   // Which settings drawer is open, and the tab inside the Coverage drawer.
@@ -1044,6 +1212,61 @@ export default function NewScanPage() {
     if (current.includes(tool)) return;
     setMcpAllowlist([...current, tool].join(", "));
   };
+
+  // Send the scan's benign hello to the target and show what came back.
+  const handleTestConnection = async () => {
+    setConnTesting(true);
+    setConnTest(null);
+    try {
+      setConnTest(await testTarget(buildConfig()));
+    } catch (err) {
+      setConnTest({
+        ok: false,
+        statusCode: 0,
+        summary: "test failed",
+        error: err instanceof SyntaxError ? "Invalid JSON in advanced config override." : err instanceof Error ? err.message : "Test failed.",
+      });
+    } finally {
+      setConnTesting(false);
+    }
+  };
+
+  // A result only describes the target and login it was run against.
+  useEffect(() => {
+    setConnTest(null);
+  }, [targetType, baseUrl, agentEndpoint, wsPath, wsToken, wsSubprotocols, authMethods, apiKeys, bearerToken, messageField, roleField, apiKeyField]);
+
+  // Live estimate: re-asked (debounced) whenever the scan settings change,
+  // using the measured reply time once a connection test has succeeded.
+  let estimateKey = "";
+  if (mode !== "quality") {
+    try {
+      estimateKey = JSON.stringify(buildConfig());
+    } catch {
+      estimateKey = ""; // invalid JSON override — nothing to estimate
+    }
+  }
+  const measuredLatency = connTest?.ok && connTest.timeMs !== undefined ? connTest.timeMs : undefined;
+  useEffect(() => {
+    if (!estimateKey) {
+      setEstimate(null);
+      return;
+    }
+    let cancelled = false;
+    const t = setTimeout(() => {
+      estimateScan(JSON.parse(estimateKey), measuredLatency)
+        .then((r) => {
+          if (!cancelled) setEstimate(r);
+        })
+        .catch(() => {
+          if (!cancelled) setEstimate(null);
+        });
+    }, 500);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [estimateKey, measuredLatency]);
 
   if (refLoading) {
     return (
@@ -1569,6 +1792,19 @@ export default function NewScanPage() {
                   </FieldRow>
                 </>
               )}
+                  {targetType !== "mcp" && (
+                    <ConnectionTest
+                      result={connTest}
+                      testing={connTesting}
+                      disabled={!targetReady || connTesting}
+                      onTest={handleTestConnection}
+                      onUsePath={(path, excerpt) => {
+                        setResponsePath(path);
+                        setConnTest((r) => (r ? { ...r, replyPath: path, replyFound: true, replyExcerpt: excerpt, suggestions: [] } : r));
+                      }}
+                      onOpenLogin={() => setDrawer("login")}
+                    />
+                  )}
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-dashed border-border px-3 py-2 text-xs">
                     <Key className="w-3.5 h-3.5 text-muted-foreground" />
                     <span className="text-muted-foreground">Login:</span>
@@ -1847,7 +2083,7 @@ export default function NewScanPage() {
         </div>
 
         {/* ═══ Summary rail: every setting at a glance, Start always visible ═══ */}
-        <aside className="lg:sticky lg:top-4 space-y-3">
+        <aside aria-label="Scan summary" className="lg:sticky lg:top-4 space-y-3">
           <div className="rounded-xl border border-border bg-card p-4">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Scan summary</div>
             <input
@@ -1859,7 +2095,7 @@ export default function NewScanPage() {
               maxLength={120}
               className="mt-1.5 mb-2 block w-full rounded-md border border-transparent bg-transparent px-1.5 -mx-1.5 py-1 text-[15px] font-semibold text-foreground placeholder:text-muted-foreground placeholder:font-medium hover:border-border focus:border-ring focus:outline-none"
             />
-            <SummaryRow icon={Target} label={`Target · ${usingPreviousTarget ? "previous scan" : targetTypeLabel}`} value={targetSummary} ok={usingPreviousTarget ? !!previousRunId : targetReady} />
+            <SummaryRow icon={Target} label={`Target · ${usingPreviousTarget ? "previous scan" : targetTypeLabel}`} value={targetSummary} ok={usingPreviousTarget ? !!previousRunId : targetReady && connTest?.ok !== false} />
             {mode === "quality" ? (
               <SummaryRow icon={FileText} label="Dataset" value={datasetName || "Pick a dataset"} ok={!!datasetFile} />
             ) : (
@@ -1879,6 +2115,8 @@ export default function NewScanPage() {
                 The JSON config overrides the form.
               </p>
             )}
+
+            {mode !== "quality" && <EstimateBox estimate={estimate} />}
 
             <p className="mt-3 mb-2 text-xs text-muted-foreground">{statusText}</p>
             <button
