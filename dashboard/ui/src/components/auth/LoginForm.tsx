@@ -1,7 +1,7 @@
-import { useState, useRef, type FormEvent } from "react";
+import { useEffect, useState, useRef, type FormEvent } from "react";
 import { useAuthStore } from "@/stores/authStore";
 import * as authApi from "@/api/auth";
-import { Shield } from "lucide-react";
+import { Shield, X } from "lucide-react";
 import HCaptcha from "@hcaptcha/react-hcaptcha";
 
 type Mode = "login" | "signup" | "forgot" | "sent" | "set-password";
@@ -31,11 +31,27 @@ const inputClass =
 const labelClass = "text-sm font-medium text-muted-foreground";
 const linkClass = "text-primary hover:underline";
 
-export function LoginForm() {
+interface LoginFormProps {
+  /** Which card to open on (ignored for emailed set-password links). */
+  initialMode?: "login" | "signup";
+  /** When given, the card opens as a dismissible dialog over the page. */
+  onClose?: () => void;
+}
+
+export function LoginForm({ initialMode = "login", onClose }: LoginFormProps = {}) {
   const [token] = useState(linkToken);
   const [mode, setMode] = useState<Mode>(
-    window.location.hash.startsWith("#/set-password") ? "set-password" : "login",
+    window.location.hash.startsWith("#/set-password") ? "set-password" : initialMode,
   );
+
+  useEffect(() => {
+    if (!onClose) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
   const [username, setUsername] = useState("");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
@@ -108,14 +124,34 @@ export function LoginForm() {
   const canSubmit = !loading && filled && (!needsCaptcha || !!captchaToken);
 
   return (
-    <div className="fixed inset-0 bg-muted flex items-center justify-center z-[9999]">
-      <div className="w-full max-w-[400px] mx-5 bg-white border border-border rounded-xl p-10 shadow-lg animate-in fade-in slide-in-from-bottom-2 duration-300">
+    <div
+      className={`fixed inset-0 flex items-center justify-center z-[9999] ${
+        onClose ? "bg-[#0B1626]/70 backdrop-blur-sm" : "bg-muted"
+      }`}
+      onMouseDown={onClose ? (e) => e.target === e.currentTarget && onClose() : undefined}
+    >
+      <div
+        role={onClose ? "dialog" : undefined}
+        aria-modal={onClose ? true : undefined}
+        aria-labelledby="auth-card-title"
+        className="relative w-full max-w-[400px] mx-5 bg-white border border-border rounded-xl p-10 shadow-lg animate-in fade-in slide-in-from-bottom-2 duration-300"
+      >
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="absolute right-3 top-3 rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        )}
         <div className="flex items-center gap-3 mb-6">
           <div className="w-10 h-10 rounded-xl bg-primary flex items-center justify-center shadow-sm">
             <Shield className="w-5 h-5 text-white" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-foreground tracking-tight">
+            <h1 id="auth-card-title" className="text-xl font-bold text-foreground tracking-tight">
               Red-Team AI
             </h1>
             <p className="text-sm text-muted-foreground">{SUBTITLES[mode]}</p>
@@ -148,6 +184,7 @@ export function LoginForm() {
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   autoComplete={mode === "login" ? "username" : "email"}
+                  autoFocus={!!onClose}
                   className={inputClass}
                 />
               </div>
