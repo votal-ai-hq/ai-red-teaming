@@ -6,6 +6,7 @@
 
 @theme inline {
   --font-heading: var(--font-sans);
+  --font-display: "Manrope", "Inter", -apple-system, sans-serif;
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI",
     Helvetica, Arial, sans-serif;
   --font-mono: "JetBrains Mono", "SF Mono", Monaco, Consolas, monospace;

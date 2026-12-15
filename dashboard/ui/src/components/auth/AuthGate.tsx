@@ -2,6 +2,7 @@ import { type ReactNode } from "react";
 import { useAuthStore } from "@/stores/authStore";
 import { useAuthInit } from "@/hooks/useAuth";
 import { LoginForm } from "./LoginForm";
+import PublicSite from "@/pages/PublicSite";
 
 interface AuthGateProps {
   children: ReactNode;
@@ -28,18 +29,16 @@ export function AuthGate({ children }: AuthGateProps) {
     return <>{children}</>;
   }
 
-  // Simple auth - show login if no session, or the set-password page from an
-  // emailed sign-up / reset link (even when already signed in)
-  if (
-    authMode === "simple" &&
-    ((!user && !token) || window.location.hash.startsWith("#/set-password"))
-  ) {
+  // The set-password page from an emailed sign-up / reset link (even when
+  // already signed in)
+  if (authMode === "simple" && window.location.hash.startsWith("#/set-password")) {
     return <LoginForm />;
   }
 
-  // OIDC - would need Clerk integration here
-  if (authMode === "oidc" && !user && !token) {
-    return <LoginForm />;
+  // Signed out: the public landing and product pages, with sign-in / sign-up
+  // opening over them. (OIDC would need Clerk integration here.)
+  if ((authMode === "simple" || authMode === "oidc") && !user && !token) {
+    return <PublicSite />;
   }
 
   return <>{children}</>;
