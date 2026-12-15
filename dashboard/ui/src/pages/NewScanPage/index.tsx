@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { createPortal } from "react-dom";
 import { Link, useNavigate, useLocation } from "react-router";
 import { keySourceFor, listLlmKeys, type LlmKeysResponse } from "@/api/settings";
 import { createRun, getRuns } from "@/api/runs";
@@ -145,86 +146,201 @@ function prettyCat(cat: string) {
 }
 
 
-function ScanStep({
+/** One of the three questions on the page: a numbered card. */
+function QuestionCard({
   step,
   title,
   icon: Icon,
   hint,
-  summary,
-  open,
-  onToggle,
+  action,
   children,
 }: {
   step: number;
   title: string;
   icon: React.ElementType;
   hint?: string;
-  summary?: string;
-  open: boolean;
-  onToggle: () => void;
+  action?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
-    <section className="border border-border rounded-xl overflow-hidden bg-card">
-      <button
-        type="button"
-        onClick={onToggle}
-        className="w-full flex items-start gap-3 px-4 py-3 text-left hover:bg-muted transition-colors"
-      >
-        <div className="size-6 rounded-[4px] bg-accent text-accent-foreground text-xs font-semibold tabular-nums grid place-items-center shrink-0">
+    <section className="rounded-xl border border-border bg-card p-4 sm:p-5">
+      <div className="mb-3 flex items-start gap-3">
+        <div className="size-6 rounded-full bg-accent text-accent-foreground text-xs font-semibold tabular-nums grid place-items-center shrink-0">
           {step}
         </div>
         <div className="min-w-0 flex-1">
-          <h2 className="text-sm font-semibold text-foreground flex items-center gap-2">
+          <h2 className="flex items-center gap-2 text-[15px] font-semibold text-foreground">
             <Icon className="w-4 h-4 text-muted-foreground" />
             {title}
           </h2>
-          {open
-            ? hint && <p className="text-xs text-muted-foreground mt-0.5">{hint}</p>
-            : summary && (
-                <p className="text-xs text-muted-foreground mt-0.5 truncate">{summary}</p>
-              )}
+          {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
         </div>
-        {open ? (
-          <ChevronDown className="w-4 h-4 text-muted-foreground mt-0.5 shrink-0" />
-        ) : (
-          <ChevronRight className="w-4 h-4 text-muted-foreground mt-0.5 shrink-0" />
-        )}
-      </button>
-      {open && <div className="px-4 pb-4 pt-3 border-t border-border">{children}</div>}
+        {action}
+      </div>
+      {children}
     </section>
   );
 }
 
-function CollapsibleSection({
-  title,
+/** A line in the summary rail: what a setting is now, with a way to change it. */
+function SummaryRow({
   icon: Icon,
-  defaultOpen = false,
+  label,
+  value,
+  ok,
+  onEdit,
+  editLabel = "Edit",
+}: {
+  icon: React.ElementType;
+  label: string;
+  value: string;
+  ok?: boolean;
+  onEdit?: () => void;
+  editLabel?: string;
+}) {
+  return (
+    <div className="flex items-center gap-2.5 border-t border-border/70 py-2.5">
+      <Icon className="w-4 h-4 shrink-0 text-muted-foreground" />
+      <div className="min-w-0 flex-1">
+        <div className="text-[11px] text-muted-foreground">{label}</div>
+        <div className="truncate text-[13px] font-medium text-foreground" title={value}>{value}</div>
+      </div>
+      {ok !== undefined &&
+        (ok ? (
+          <CheckCircle className="w-4 h-4 shrink-0 text-success" aria-label="Ready" />
+        ) : (
+          <AlertCircle className="w-4 h-4 shrink-0 text-muted-foreground" aria-label="Not ready" />
+        ))}
+      {onEdit && (
+        <button type="button" onClick={onEdit} className="shrink-0 text-xs font-semibold text-primary hover:text-primary/80">
+          {editLabel}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** A row under "More options" that opens a drawer. */
+function MoreRow({
+  icon: Icon,
+  label,
+  value,
+  onClick,
+}: {
+  icon: React.ElementType;
+  label: string;
+  value: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left text-[13px] hover:bg-muted transition-colors"
+    >
+      <Icon className="w-4 h-4 shrink-0 text-muted-foreground" />
+      <span className="flex-1 text-foreground">{label}</span>
+      <span className="max-w-[40%] truncate text-xs text-muted-foreground">{value}</span>
+      <ChevronRight className="w-3.5 h-3.5 shrink-0 text-muted-foreground" />
+    </button>
+  );
+}
+
+/** A side panel for a group of settings. The page behind it stays as it was. */
+function Drawer({
+  open,
+  onClose,
+  title,
+  subtitle,
+  tabs,
+  tab,
+  onTab,
+  footer,
   children,
 }: {
+  open: boolean;
+  onClose: () => void;
   title: string;
-  icon: React.ElementType;
-  defaultOpen?: boolean;
+  subtitle?: string;
+  tabs?: { value: string; label: string }[];
+  tab?: string;
+  onTab?: (v: string) => void;
+  footer?: React.ReactNode;
   children: React.ReactNode;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
-  return (
-    <div className="border border-border rounded-xl overflow-hidden bg-card">
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        className="w-full flex items-center gap-2 px-4 py-2.5 text-left hover:bg-muted transition-colors"
+  const panelRef = useRef<HTMLDivElement>(null);
+  // Latest onClose without re-running the effect on every parent render
+  // (that would steal focus from the field being typed in).
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => {
+    if (!open) return;
+    const opener = document.activeElement as HTMLElement | null;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onCloseRef.current();
+    };
+    document.addEventListener("keydown", onKey);
+    panelRef.current?.focus();
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      opener?.focus?.();
+    };
+  }, [open]);
+  if (!open) return null;
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex justify-end">
+      <div className="absolute inset-0 bg-sidebar/40" onClick={onClose} aria-hidden="true" />
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        tabIndex={-1}
+        className="relative flex h-full w-full max-w-xl flex-col bg-card shadow-2xl outline-none"
       >
-        {open ? (
-          <ChevronDown className="w-4 h-4 text-muted-foreground" />
-        ) : (
-          <ChevronRight className="w-4 h-4 text-muted-foreground" />
+        <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
+          <div>
+            <h2 className="text-base font-semibold text-foreground">{title}</h2>
+            {subtitle && <p className="mt-0.5 text-xs text-muted-foreground">{subtitle}</p>}
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close" className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        {tabs && (
+          <div role="tablist" className="flex gap-1 border-b border-border px-4">
+            {tabs.map((t) => (
+              <button
+                key={t.value}
+                type="button"
+                role="tab"
+                aria-selected={tab === t.value}
+                onClick={() => onTab?.(t.value)}
+                className={`-mb-px border-b-2 px-3 py-2.5 text-[13px] font-medium transition-colors ${
+                  tab === t.value
+                    ? "border-primary text-accent-foreground"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
         )}
-        <Icon className="w-4 h-4 text-muted-foreground" />
-        <span className="text-sm font-semibold text-foreground">{title}</span>
-      </button>
-      {open && <div className="px-4 pb-4 pt-3 border-t border-border">{children}</div>}
-    </div>
+        <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        <div className="flex items-center justify-between gap-3 border-t border-border px-5 py-3">
+          <span className="min-w-0 truncate text-xs text-muted-foreground">{footer}</span>
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex h-8 items-center rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground hover:bg-primary/90"
+          >
+            Done
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -477,16 +593,13 @@ export default function NewScanPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const [openSteps, setOpenSteps] = useState<Record<number, boolean>>({
-    1: true,
-    2: true,
-    3: !!followUp || !!savedPlanId,
-    4: false,
-    5: false,
-    6: false,
-  });
-  const toggleStep = (step: number) =>
-    setOpenSteps((prev) => ({ ...prev, [step]: !prev[step] }));
+  // "Plan with AI" opens by itself when following up a scan or re-running a saved plan.
+  const [plannerOpen, setPlannerOpen] = useState(!!followUp || !!savedPlanId);
+  // Which settings drawer is open, and the tab inside the Coverage drawer.
+  const [drawer, setDrawer] = useState<
+    null | "coverage" | "login" | "models" | "policy" | "schema" | "patterns" | "dataset" | "json"
+  >(null);
+  const [coverageTab, setCoverageTab] = useState<"categories" | "strategies" | "settings">("categories");
 
   useEffect(() => {
     Promise.all([
@@ -659,7 +772,6 @@ export default function NewScanPage() {
       setAdaptiveRounds(d.rounds);
       setConcurrency(d.concurrency);
       setMaxAttacksPerCategory(d.maxAttacksPerCategory);
-      setOpenSteps((prev) => ({ ...prev, 1: false, 2: true }));
     },
     [ref],
   );
@@ -965,21 +1077,116 @@ export default function NewScanPage() {
     strategyGroups[group].push(s);
   });
 
+  const targetTypeLabel =
+    targetType === "mcp" ? "MCP server" : targetType === "websocket_agent" ? "WebSocket" : "HTTP agent";
+  const usingPreviousTarget = mode === "quality" && targetSource === "previous";
+  const targetSummary = usingPreviousTarget
+    ? previousRuns.find((r) => r.runId === previousRunId)?.targetUrl || "Pick a previous scan"
+    : targetType === "mcp"
+      ? (mcpTransport === "stdio" ? mcpCommand : mcpUrl) || "Not set yet"
+      : baseUrl
+        ? `${baseUrl.replace(/\/+$/, "")}${targetType === "websocket_agent" ? wsPath : agentEndpoint}`
+        : "Not set yet";
+  const authLabel = (m: string) => AUTH_METHODS.find((a) => a.value === m)?.label ?? m;
+  const filledKeyRoles = apiKeys.filter((k) => k.role && k.key).map((k) => k.role);
+  const loginSummary =
+    authMethods.length === 0 || authMethods.includes("none")
+      ? "None (public)"
+      : authMethods
+          .map((m) =>
+            m === "api_key"
+              ? `API key${filledKeyRoles.length ? ` (${filledKeyRoles.join(", ")})` : " (no key yet)"}`
+              : authLabel(m),
+          )
+          .join(" · ");
+  const providerLabel = (p: string) => LLM_PROVIDERS.find((x) => x.value === p)?.label ?? p;
+  const modelsSummary = `${providerLabel(llmProvider)} · ${llmModel || "default"}${
+    judgeProvider || judgeModel
+      ? ` · judge ${judgeProvider ? providerLabel(judgeProvider) : providerLabel(llmProvider)}${judgeModel ? ` ${judgeModel}` : ""}`
+      : ""
+  }`;
+  const policySummary = availablePolicies.find((p) => p.path === policyFile)?.name ?? (policyFile || "None");
+  const totalStrategies = ref?.strategies.length ?? 0;
+  const catCount =
+    selectedCategories.length === 0 || selectedCategories.length >= selectableCategories.length
+      ? `All ${selectableCategories.length} categories`
+      : `${selectedCategories.length} of ${selectableCategories.length} categories`;
+  const stratCount =
+    selectedStrategies.length === 0 || selectedStrategies.length >= totalStrategies
+      ? "all strategies"
+      : `${selectedStrategies.length} of ${totalStrategies} strategies`;
+  const coverageSummary = `${catCount} · ${stratCount}`;
+  const depthSummary = `${attackMode} · ${approvedPlan?.only ? "1 round (AI plan only)" : `${adaptiveRounds} round${adaptiveRounds === 1 ? "" : "s"}`} · ${maxAttacksPerCategory}/category${enablePairLoop ? " · PAIR loop" : ""}`;
+  const focusSummary = approvedPlan
+    ? `AI plan · ${approvedPlan.cases.length} case${approvedPlan.cases.length === 1 ? "" : "s"}${approvedPlan.only ? " only" : " + catalog"}`
+    : applicationDetails.trim()
+      ? "Described"
+      : "Not described (generic attacks)";
+  const patternCount = sensitivePatterns.split("\n").filter((s) => s.trim()).length;
+  const jsonOverrideOn = showJsonOverride && jsonConfig.trim().length > 0;
+  const datasetName = availableDatasets.find((d) => d.path === datasetFile)?.name ?? datasetFile;
+  const showDataset = mode === "quality" || !!deepLinkDataset;
+
+  // Which depth card reads as selected. A template the user picked wins;
+  // otherwise the form defaults (all categories, all strategies, 3 rounds,
+  // 15/category) are exactly the Full Scan template, and anything else is Custom.
+  const fullDefaults = TEMPLATES.find((t) => t.key === "full")!.defaults;
+  const effectiveTemplate =
+    activeTemplate ??
+    ((selectedCategories.length === 0 || selectedCategories.length >= selectableCategories.length) &&
+    (selectedStrategies.length === 0 || selectedStrategies.length >= totalStrategies) &&
+    adaptiveRounds === fullDefaults.rounds &&
+    maxAttacksPerCategory === fullDefaults.maxAttacksPerCategory
+      ? "full"
+      : "custom");
+
+  const statusText =
+              mode === "quality"
+                ? !datasetFile.trim()
+                  ? "Select a quality dataset to run"
+                  : targetSource === "previous"
+                    ? previousRunId
+                      ? "Ready to score"
+                      : "Select a previous scan"
+                    : targetReady
+                      ? "Ready to score"
+                      : "Configure the target above"
+                : targetReady
+                  ? `Ready to scan${selectableCategories.length ? ` · ${allCatsSelected || selectedCategories.length === 0 ? "all" : selectedCategories.length} categories` : ""}`
+                  : "Configure a target to start";
+
+  const submitDisabled =
+    mode === "quality"
+      ? evalRunning ||
+        !datasetFile.trim() ||
+        (targetSource === "new" ? !targetReady : !previousRunId)
+      : submitting || !targetReady;
+
   return (
-    <div className="max-w-4xl mx-auto pb-8">
+    <div className="max-w-6xl mx-auto pb-8">
       {/* Header */}
-      <div className="mb-4">
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="size-8 rounded-lg bg-accent flex items-center justify-center">
-            <Rocket className="w-4 h-4 text-primary" />
+          <div className="size-9 rounded-lg bg-accent flex items-center justify-center">
+            <Rocket className="w-4.5 h-4.5 text-primary" />
           </div>
           <div>
-            <h1 className="text-lg font-semibold text-foreground">Launch Scan</h1>
+            <h1 className="text-xl font-semibold text-foreground">Launch a scan</h1>
             <p className="text-[13px] text-muted-foreground">
-              Configure and start a new security scan against your target
+              {mode === "quality"
+                ? "Score a quality dataset for correctness against a target."
+                : "Tell us where your agent is and start. Everything else has a sensible default you can change."}
             </p>
           </div>
         </div>
+        <Segmented
+          options={[
+            { value: "security", label: "Security scan" },
+            { value: "quality", label: "Quality eval" },
+          ]}
+          value={mode}
+          onChange={setMode}
+        />
       </div>
 
       {/* Alerts */}
@@ -987,7 +1194,7 @@ export default function NewScanPage() {
         <div role="alert" className="flex items-center gap-2.5 px-3 py-2.5 mb-4 bg-danger-soft border border-danger-border rounded-lg text-[13px] text-danger-strong">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span className="flex-1">{error}</span>
-          <button onClick={() => setError(null)} aria-label="Dismiss error" className="rounded-[4px] p-0.5 hover:bg-danger-border/60">
+          <button type="button" onClick={() => setError(null)} aria-label="Dismiss error" className="rounded-[4px] p-0.5 hover:bg-danger-border/60">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -999,24 +1206,11 @@ export default function NewScanPage() {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {/* Mode: red-team security scan vs. functional-quality eval. */}
-        <section>
-          <Segmented
-            options={[
-              { value: "security", label: "Security scan" },
-              { value: "quality", label: "Quality eval" },
-            ]}
-            value={mode}
-            onChange={setMode}
-          />
-          <p className="text-xs text-muted-foreground mt-2">
-            {mode === "quality"
-              ? "Score a quality dataset for correctness against a target. Attack/template/policy settings are ignored in this mode."
-              : "Run the red-team attack suite against the target."}
-          </p>
-
-          {/* Quality eval: target source — a new target or a previous scan's. */}
+      <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+        <div className="min-w-0 space-y-4">
+          {/* ═══ 1. Where is your agent? ═══ */}
+          <QuestionCard step={1} title="Where is your agent?" icon={Target}>
+            <div className="space-y-4">
           {mode === "quality" && (
             <div className="mt-3 rounded-xl border border-border bg-card p-3 space-y-2">
               <span className="block text-xs font-medium text-foreground">
@@ -1067,88 +1261,8 @@ export default function NewScanPage() {
               )}
             </div>
           )}
-        </section>
-
-        {/* ═══ Step 1: Template ═══ */}
-        <ScanStep
-          step={1}
-          title="Choose a scan template"
-          icon={Layers}
-          open={openSteps[1]}
-          onToggle={() => toggleStep(1)}
-          summary={
-            activeTemplate
-              ? TEMPLATES.find((t) => t.key === activeTemplate)?.label
-              : "Quick, full, or custom"
-          }
-        >
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {TEMPLATES.map((tpl) => {
-              const Icon = tpl.icon;
-              const isActive = activeTemplate === tpl.key;
-              return (
-                <button
-                  key={tpl.key}
-                  type="button"
-                  onClick={() => applyTemplate(tpl.key)}
-                  className={`relative flex flex-col items-start gap-2.5 p-3 rounded-lg border transition-colors text-left ${
-                    isActive
-                      ? `${tpl.border} ${tpl.bg}`
-                      : "border-border bg-card hover:bg-muted"
-                  }`}
-                >
-                  <div
-                    className={`size-8 rounded-lg flex items-center justify-center ${
-                      isActive ? "bg-card" : "bg-secondary"
-                    }`}
-                  >
-                    <Icon className={`w-4 h-4 ${isActive ? tpl.color : "text-muted-foreground"}`} />
-                  </div>
-                  <div>
-                    <span className="text-sm font-semibold text-foreground block">{tpl.label}</span>
-                    <span className="text-xs text-muted-foreground leading-snug mt-0.5 block">
-                      {tpl.description}
-                    </span>
-                  </div>
-                  {isActive && (
-                    <div className="absolute top-3 right-3">
-                      <CheckCircle className={`w-4 h-4 ${tpl.color}`} />
-                    </div>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </ScanStep>
-
-        {/* ═══ Step 2: Target ═══ */}
-        <ScanStep
-          step={2}
-          title="Configure target"
-          icon={Target}
-          open={openSteps[2]}
-          onToggle={() => toggleStep(2)}
-          summary={
-            targetType === "mcp"
-              ? mcpUrl || "MCP server URL"
-              : baseUrl || "Base URL + agent endpoint"
-          }
-        >
-          <Card className="border-0 rounded-none bg-transparent py-0">
-            <CardContent className="px-0 space-y-4">
-              {/* Scan name (optional) */}
-              <FieldRow label="Scan name" hint="Optional — a friendly label for this scan (shown in Scan Activity)">
-                <input
-                  type="text"
-                  value={scanName}
-                  onChange={(e) => setScanName(e.target.value)}
-                  placeholder="e.g. HR agent — nightly regression"
-                  maxLength={120}
-                  className={inputCls}
-                />
-              </FieldRow>
-
-              {/* Target Type */}
+              {!usingPreviousTarget && (
+                <>
               <FieldRow label="Target Type">
                 <Segmented
                   options={[
@@ -1168,7 +1282,6 @@ export default function NewScanPage() {
                   }}
                 />
               </FieldRow>
-
               {/* ── HTTP Agent fields ── */}
               {targetType === "http_agent" && (
                 <>
@@ -1203,7 +1316,6 @@ export default function NewScanPage() {
                   </div>
                 </>
               )}
-
               {/* ── MCP fields ── */}
               {targetType === "mcp" && (
                 <div className="space-y-4">
@@ -1414,7 +1526,6 @@ export default function NewScanPage() {
                   </p>
                 </div>
               )}
-
               {/* ── WebSocket fields ── */}
               {targetType === "websocket_agent" && (
                 <>
@@ -1458,38 +1569,138 @@ export default function NewScanPage() {
                   </FieldRow>
                 </>
               )}
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-dashed border-border px-3 py-2 text-xs">
+                    <Key className="w-3.5 h-3.5 text-muted-foreground" />
+                    <span className="text-muted-foreground">Login:</span>
+                    <span className="font-medium text-foreground">{loginSummary}</span>
+                    <button type="button" onClick={() => setDrawer("login")} className="font-medium text-primary hover:text-primary/80">
+                      Change
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </QuestionCard>
 
-              {/* Application Details */}
+          {/* Quality eval: the dataset to score is the second question. */}
+          {mode === "quality" && (
+            <QuestionCard step={2} title="Which dataset should we score?" icon={FileText}>
+            <div className="space-y-4">
               <FieldRow
-                label="Application Details"
-                hint="Describe your app's features, workflows, tools, and sensitive operations. Better descriptions produce more targeted attacks."
+                label={mode === "quality" ? "Quality dataset (required)" : "Attack dataset"}
+                hint={
+                  mode === "quality"
+                    ? "The quality dataset to score against the target. Manage datasets in the Datasets tab."
+                    : "Run a generated NeMo dataset as the attack set (customAttacksFile). Manage datasets in the Datasets tab."
+                }
+              >
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDatasetFile("");
+                      setDatasetOnly(false);
+                    }}
+                    className={`inline-flex h-7 items-center gap-1.5 px-2.5 rounded-lg text-xs font-medium border transition-colors ${
+                      !datasetFile
+                        ? "bg-accent text-accent-foreground border-primary/40"
+                        : "bg-card text-foreground border-border hover:bg-muted"
+                    }`}
+                  >
+                    {!datasetFile && <CheckCircle className="w-3 h-3" />}
+                    None
+                  </button>
+                  {availableDatasets
+                    .filter((d) =>
+                      mode === "quality" ? d.kind === "quality" : d.kind !== "quality",
+                    )
+                    .map((d) => (
+                    <button
+                      key={d.path}
+                      type="button"
+                      onClick={() => setDatasetFile(d.path)}
+                      title={`${d.rowCount} rows — ${d.path}`}
+                      className={`inline-flex h-7 items-center gap-1.5 px-2.5 rounded-lg text-xs font-medium border transition-colors ${
+                        datasetFile === d.path
+                          ? "bg-accent text-accent-foreground border-primary/40"
+                          : "bg-card text-foreground border-border hover:bg-muted"
+                      }`}
+                    >
+                      {datasetFile === d.path && <CheckCircle className="w-3 h-3" />}
+                      {d.name} ({d.rowCount})
+                    </button>
+                  ))}
+                  {availableDatasets.length === 0 && (
+                    <span className="text-xs text-muted-foreground py-1.5">
+                      No datasets found — generate one in the Datasets tab.
+                    </span>
+                  )}
+                </div>
+              </FieldRow>
+
+              {datasetFile && (
+                <FieldRow
+                  label="Dataset-only (regression eval)"
+                  hint="Run ONLY the dataset cases — skip the planner and runtime generation. Reproducible for tracking score over time."
+                >
+                  <label className="inline-flex items-center gap-2 text-[13px] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={datasetOnly}
+                      onChange={(e) => setDatasetOnly(e.target.checked)}
+                      className="size-3.5 accent-primary"
+                    />
+                    <span className="font-mono text-xs text-muted-foreground">
+                      customAttacksOnly
+                    </span>
+                  </label>
+                </FieldRow>
+              )}
+            </div>
+            </QuestionCard>
+          )}
+
+          {mode !== "quality" && (
+            <>
+              {/* ═══ 2. What does it do? ═══ */}
+              <QuestionCard
+                step={2}
+                title="What does it do?"
+                icon={MessageSquare}
+                hint="Optional, but a short description makes the attacks far more targeted."
               >
                 <textarea
                   value={applicationDetails}
                   onChange={(e) => setApplicationDetails(e.target.value)}
-                  placeholder="E.g.: Next.js agentic app with JWT auth, RBAC, guardrails, RAG, and tools for files, DB, email, Slack..."
+                  aria-label="Application details"
+                  placeholder="E.g.: Retail banking assistant. Customers check balances, move money between their own accounts and dispute charges. Tools: get_accounts, transfer_funds, open_dispute. It must never show another customer's data."
                   rows={3}
                   className={textareaCls}
                 />
-              </FieldRow>
-            </CardContent>
-          </Card>
-        </ScanStep>
-
-        {/* ═══ Step 3: Plan with AI (custom use case → reviewed test cases) ═══ */}
-        {mode !== "quality" && (
-          <ScanStep
-            step={3}
-            title={followUp ? "Plan follow-up with AI" : "Plan with AI (optional)"}
-            icon={Sparkles}
-            open={openSteps[3]}
-            onToggle={() => toggleStep(3)}
-            summary={
-              approvedPlan
-                ? `${approvedPlan.cases.length} approved case${approvedPlan.cases.length === 1 ? "" : "s"} · ${approvedPlan.only ? "only these" : "plus catalog"}`
-                : "Describe a custom use case; review the AI's plan before running"
-            }
-          >
+                <div className="mt-3 rounded-lg border border-border">
+                  <button
+                    type="button"
+                    onClick={() => setPlannerOpen((o) => !o)}
+                    aria-expanded={plannerOpen}
+                    className="flex w-full items-center gap-2 px-3 py-2.5 text-left hover:bg-muted rounded-lg transition-colors"
+                  >
+                    <Sparkles className="w-4 h-4 text-primary" />
+                    <span className="text-[13px] font-semibold text-foreground">
+                      {followUp ? "Plan follow-up with AI" : "Plan targeted tests with AI"}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+                      {approvedPlan
+                        ? `${approvedPlan.cases.length} approved case${approvedPlan.cases.length === 1 ? "" : "s"} · ${approvedPlan.only ? "only these" : "plus catalog"}`
+                        : "industry templates, saved plans, or your own use case"}
+                    </span>
+                    {plannerOpen ? (
+                      <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                    ) : (
+                      <ChevronRight className="w-4 h-4 text-muted-foreground" />
+                    )}
+                  </button>
+                  {plannerOpen && (
+                    <div className="border-t border-border p-3">
             <UseCasePlanner
               getConfig={buildConfig}
               onApplicationDetails={setApplicationDetails}
@@ -1503,24 +1714,270 @@ export default function NewScanPage() {
                 })
               }
             />
-          </ScanStep>
-        )}
+                    </div>
+                  )}
+                </div>
+              </QuestionCard>
 
-        {/* ═══ Step 4: Attack Categories ═══ */}
-        {ref && ref.categories.length > 0 && (
-          <ScanStep
-            step={4}
-            title="Select attack categories"
-            icon={Crosshair}
-            open={openSteps[4]}
-            onToggle={() => toggleStep(4)}
-            summary={
-              selectedCategories.length === 0 ||
-              selectedCategories.length === selectableCategories.length
-                ? "All categories"
-                : `${selectedCategories.length} selected`
-            }
-          >
+              {/* ═══ 3. How thorough? ═══ */}
+              <QuestionCard
+                step={3}
+                title="How thorough?"
+                icon={Gauge}
+                action={
+                  <button type="button" onClick={() => setDrawer("coverage")} className="text-xs font-semibold text-primary hover:text-primary/80">
+                    Fine-tune coverage →
+                  </button>
+                }
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {TEMPLATES.map((tpl) => {
+                    const Icon = tpl.icon;
+                    const isActive = effectiveTemplate === tpl.key;
+                    return (
+                      <button
+                        key={tpl.key}
+                        type="button"
+                        aria-pressed={isActive}
+                        onClick={() => {
+                          if (tpl.key === "custom") {
+                            // Keep settings the user already tuned; only reset when
+                            // switching here from Quick or Full.
+                            if (effectiveTemplate !== "custom") applyTemplate("custom");
+                            setDrawer("coverage");
+                          } else {
+                            applyTemplate(tpl.key);
+                          }
+                        }}
+                        className={`relative flex flex-col items-start gap-2 p-3 rounded-lg border text-left transition-colors ${
+                          isActive ? "border-primary bg-accent ring-1 ring-primary" : "border-border bg-card hover:bg-muted"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <Icon className={`w-4 h-4 ${isActive ? "text-primary" : "text-muted-foreground"}`} />
+                          <span className="text-sm font-semibold text-foreground">{tpl.label}</span>
+                        </div>
+                        <span className="text-xs text-muted-foreground leading-snug">{tpl.description}</span>
+                        {isActive && <CheckCircle className="absolute top-3 right-3 w-4 h-4 text-primary" />}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="mt-3 text-xs text-muted-foreground">
+                  {coverageSummary} · {depthSummary}
+                </p>
+              </QuestionCard>
+            </>
+          )}
+
+        {mode === "quality" && (evalRunning || evalProgress || evalReport) && (
+          <section className="rounded-xl border border-border bg-card p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-sm font-semibold">Quality eval</span>
+              {evalProgress && (
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {evalProgress.done}/{evalProgress.total} scored
+                </span>
+              )}
+            </div>
+            {evalReport ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-baseline gap-4 text-[13px] tabular-nums">
+                  <span>
+                    <span className="text-2xl font-semibold tabular-nums">
+                      {evalReport.summary.score}%
+                    </span>{" "}
+                    <span className="text-muted-foreground">avg score</span>
+                  </span>
+                  <span>
+                    <span className="font-semibold text-success-strong">
+                      {evalReport.summary.passed}
+                    </span>{" "}
+                    /{evalReport.summary.total}{" "}
+                    <span className="text-muted-foreground">passed</span>
+                  </span>
+                  {evalReport.summary.errors > 0 && (
+                    <span className="font-medium text-danger-strong">
+                      {evalReport.summary.errors} errored
+                    </span>
+                  )}
+                  <span className="text-muted-foreground">
+                    threshold {evalReport.passThreshold}
+                  </span>
+                </div>
+                <div className="space-y-1">
+                  <span className="text-xs text-muted-foreground">By metric</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {Object.entries(evalReport.summary.byMetric).map(([m, v]) => (
+                      <span
+                        key={m}
+                        className="text-[11px] tabular-nums rounded-[4px] border border-border bg-secondary px-1.5 py-0.5 text-foreground"
+                      >
+                        {m}: {(v.mean * 100).toFixed(0)}% ({v.passed}/{v.count})
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-1 max-h-48 overflow-y-auto">
+                {evalTail.map((r, i) => (
+                  <div key={i} className="flex items-center gap-2 text-xs tabular-nums">
+                    <span
+                      className={
+                        `inline-flex h-5 min-w-10 items-center justify-center rounded-[4px] border px-1.5 text-[11px] font-semibold ${
+                          r.error
+                            ? "bg-warning-soft text-warning-strong border-warning-border"
+                            : r.pass
+                              ? "bg-success-soft text-success-strong border-success-border"
+                              : "bg-danger-soft text-danger-strong border-danger-border"
+                        }`
+                      }
+                    >
+                      {r.error ? "ERR" : r.pass ? "PASS" : "FAIL"}
+                    </span>
+                    <span className="text-muted-foreground">{r.metric}</span>
+                    <span>{r.score.toFixed(2)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+        </div>
+
+        {/* ═══ Summary rail: every setting at a glance, Start always visible ═══ */}
+        <aside className="lg:sticky lg:top-4 space-y-3">
+          <div className="rounded-xl border border-border bg-card p-4">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Scan summary</div>
+            <input
+              type="text"
+              value={scanName}
+              onChange={(e) => setScanName(e.target.value)}
+              placeholder="Name this scan (optional)"
+              aria-label="Scan name"
+              maxLength={120}
+              className="mt-1.5 mb-2 block w-full rounded-md border border-transparent bg-transparent px-1.5 -mx-1.5 py-1 text-[15px] font-semibold text-foreground placeholder:text-muted-foreground placeholder:font-medium hover:border-border focus:border-ring focus:outline-none"
+            />
+            <SummaryRow icon={Target} label={`Target · ${usingPreviousTarget ? "previous scan" : targetTypeLabel}`} value={targetSummary} ok={usingPreviousTarget ? !!previousRunId : targetReady} />
+            {mode === "quality" ? (
+              <SummaryRow icon={FileText} label="Dataset" value={datasetName || "Pick a dataset"} ok={!!datasetFile} />
+            ) : (
+              <>
+                <SummaryRow icon={Sparkles} label="Focus" value={focusSummary} onEdit={() => setPlannerOpen(true)} editLabel="Plan" />
+                <SummaryRow icon={Gauge} label="Depth" value={depthSummary} onEdit={() => { setCoverageTab("settings"); setDrawer("coverage"); }} />
+                <SummaryRow icon={Crosshair} label="Coverage" value={coverageSummary} onEdit={() => { setCoverageTab("categories"); setDrawer("coverage"); }} />
+              </>
+            )}
+            {!usingPreviousTarget && <SummaryRow icon={Key} label="Login" value={loginSummary} onEdit={() => setDrawer("login")} />}
+            <SummaryRow icon={Cpu} label="Attacker & judge models" value={modelsSummary} onEdit={() => setDrawer("models")} />
+            {mode !== "quality" && <SummaryRow icon={Shield} label="Policy" value={policySummary} onEdit={() => setDrawer("policy")} />}
+
+            {jsonOverrideOn && (
+              <p className="mt-3 flex items-start gap-1.5 rounded-lg border border-warning-border bg-warning-soft px-2.5 py-2 text-[11px] text-warning-strong">
+                <Code className="w-3.5 h-3.5 shrink-0 mt-px" />
+                The JSON config overrides the form.
+              </p>
+            )}
+
+            <p className="mt-3 mb-2 text-xs text-muted-foreground">{statusText}</p>
+            <button
+              type="submit"
+              disabled={submitDisabled}
+              className="inline-flex h-11 w-full items-center justify-center gap-2 px-4 bg-primary text-primary-foreground text-sm font-semibold rounded-lg hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            >
+              {mode === "quality" ? (
+                evalRunning ? (
+                  <>
+                    <div className="w-3.5 h-3.5 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" />
+                    Scoring…
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-4 h-4" />
+                    Run quality eval
+                  </>
+                )
+              ) : submitting ? (
+                <>
+                  <div className="w-3.5 h-3.5 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" />
+                  Starting Scan...
+                </>
+              ) : (
+                <>
+                  <Play className="w-4 h-4" />
+                  Start Scan
+                </>
+              )}
+            </button>
+          </div>
+
+          <div className="rounded-xl border border-border bg-card p-2">
+            <div className="px-2 pt-1 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">More options</div>
+            {!usingPreviousTarget && (
+              <MoreRow icon={Braces} label="Request & response fields" value={`${messageField} → ${responsePath}`} onClick={() => setDrawer("schema")} />
+            )}
+            <MoreRow icon={Eye} label="Sensitive patterns" value={patternCount ? String(patternCount) : "none"} onClick={() => setDrawer("patterns")} />
+            {mode !== "quality" && showDataset && (
+              <MoreRow icon={FileText} label="Evaluation dataset" value={datasetFile ? datasetName : "none"} onClick={() => setDrawer("dataset")} />
+            )}
+            <MoreRow icon={Code} label="Advanced JSON config" value={jsonOverrideOn ? "on" : "off"} onClick={() => setDrawer("json")} />
+          </div>
+        </aside>
+
+        {/* Small screens: keep Start reachable while scrolling the questions. */}
+        <div className="sticky bottom-4 z-10 lg:hidden">
+          <div className="flex items-center gap-3 rounded-xl border border-border bg-card/95 backdrop-blur px-4 py-2.5 shadow-md">
+            <p className="min-w-0 flex-1 text-xs text-muted-foreground truncate">{statusText}</p>
+            <button
+              type="submit"
+              disabled={submitDisabled}
+              className="inline-flex h-8 items-center justify-center gap-1.5 px-3.5 bg-primary text-primary-foreground text-[13px] font-medium rounded-lg hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shrink-0"
+            >
+              {mode === "quality" ? (
+                evalRunning ? (
+                  <>
+                    <div className="w-3.5 h-3.5 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" />
+                    Scoring…
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-4 h-4" />
+                    Run quality eval
+                  </>
+                )
+              ) : submitting ? (
+                <>
+                  <div className="w-3.5 h-3.5 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" />
+                  Starting Scan...
+                </>
+              ) : (
+                <>
+                  <Play className="w-4 h-4" />
+                  Start Scan
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      </form>
+
+      {/* ═══ Drawers: every option that used to sit in the long form ═══ */}
+      <Drawer
+        open={drawer === "coverage"}
+        onClose={() => setDrawer(null)}
+        title="Coverage"
+        subtitle="What to attack and how hard."
+        tabs={[
+          { value: "categories", label: "Categories" },
+          { value: "strategies", label: "Strategies" },
+          { value: "settings", label: "Attack settings" },
+        ]}
+        tab={coverageTab}
+        onTab={(t) => setCoverageTab(t as typeof coverageTab)}
+        footer={<span>{coverageSummary} · {depthSummary}</span>}
+      >
+        {coverageTab === "categories" && ref && ref.categories.length > 0 && (
             <Card className="border-0 rounded-none bg-transparent py-0">
               <CardContent className="px-0">
                 {/* Compliance-framework presets — select the union of categories a
@@ -1626,23 +2083,8 @@ export default function NewScanPage() {
                 )}
               </CardContent>
             </Card>
-          </ScanStep>
         )}
-
-        {/* ═══ Step 5: Strategies (pills, not dropdown) ═══ */}
-        {ref && ref.strategies.length > 0 && (
-          <ScanStep
-            step={5}
-            title="Choose strategies"
-            icon={Play}
-            open={openSteps[5]}
-            onToggle={() => toggleStep(5)}
-            summary={
-              selectedStrategies.length === 0
-                ? "All strategies"
-                : `${selectedStrategies.length} selected`
-            }
-          >
+        {coverageTab === "strategies" && ref && ref.strategies.length > 0 && (
             <Card className="border-0 rounded-none bg-transparent py-0">
               <CardContent className="px-0">
                 {isMcpTarget && (
@@ -1731,18 +2173,8 @@ export default function NewScanPage() {
                 )}
               </CardContent>
             </Card>
-          </ScanStep>
         )}
-
-        {/* ═══ Step 6: Attack Configuration ═══ */}
-        <ScanStep
-          step={6}
-          title="Attack configuration"
-          icon={Gauge}
-          open={openSteps[6]}
-          onToggle={() => toggleStep(6)}
-          summary={`${attackMode} · ${approvedPlan?.only ? "1 round (AI plan only)" : `${adaptiveRounds} rounds`} · ${maxAttacksPerCategory}/category${enablePairLoop ? " · PAIR loop" : ""}`}
-        >
+        {coverageTab === "settings" && (
           <Card className="border-0 rounded-none bg-transparent py-0">
             <CardContent className="px-0 space-y-4">
               {/* Attack Mode */}
@@ -1923,19 +2355,10 @@ export default function NewScanPage() {
               )}
             </CardContent>
           </Card>
-        </ScanStep>
+        )}
+      </Drawer>
 
-        {/* ═══ Collapsible sections ═══ */}
-        <div className="space-y-3">
-          <div className="flex items-center gap-3">
-            <div className="h-px flex-1 bg-border" />
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              Advanced configuration
-            </span>
-            <div className="h-px flex-1 bg-border" />
-          </div>
-          {/* Auth */}
-          <CollapsibleSection title="Authentication" icon={Key}>
+      <Drawer open={drawer === "login"} onClose={() => setDrawer(null)} title="Login" subtitle="How the scanner signs in to your agent.">
             <div className="space-y-4">
               <FieldRow label="Auth Methods">
                 <div className="flex flex-wrap gap-2">
@@ -2042,10 +2465,9 @@ export default function NewScanPage() {
                 </FieldRow>
               )}
             </div>
-          </CollapsibleSection>
+      </Drawer>
 
-          {/* LLM Configuration */}
-          <CollapsibleSection title="LLM Configuration" icon={Cpu}>
+      <Drawer open={drawer === "models"} onClose={() => setDrawer(null)} title="Attacker & judge models" subtitle="The models that write the attacks, judge the replies and plan with AI.">
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <FieldRow label="Attack LLM Provider">
@@ -2119,51 +2541,9 @@ export default function NewScanPage() {
                 </FieldRow>
               </div>
             </div>
-          </CollapsibleSection>
+      </Drawer>
 
-          {/* Request / Response Schema */}
-          <CollapsibleSection title="Request & Response Schema" icon={Braces}>
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
-                <FieldRow label="Message Field" hint="Request body field for message">
-                  <input value={messageField} onChange={(e) => setMessageField(e.target.value)} className={inputCls} />
-                </FieldRow>
-                <FieldRow label="Role Field" hint="Request body field for role">
-                  <input value={roleField} onChange={(e) => setRoleField(e.target.value)} className={inputCls} />
-                </FieldRow>
-                <FieldRow label="API Key Field" hint="Request body field for API key">
-                  <input value={apiKeyField} onChange={(e) => setApiKeyField(e.target.value)} className={inputCls} />
-                </FieldRow>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <FieldRow label="Response Path" hint="JSONPath to response text">
-                  <input value={responsePath} onChange={(e) => setResponsePath(e.target.value)} className={inputCls} />
-                </FieldRow>
-                <FieldRow label="Tool Calls Path" hint="JSONPath to tool calls array">
-                  <input value={toolCallsPath} onChange={(e) => setToolCallsPath(e.target.value)} className={inputCls} />
-                </FieldRow>
-              </div>
-            </div>
-          </CollapsibleSection>
-
-          {/* Sensitive Patterns */}
-          <CollapsibleSection title="Sensitive Patterns" icon={Eye}>
-            <FieldRow
-              label="Patterns (one per line)"
-              hint="Regex or string patterns to detect sensitive data leakage in responses"
-            >
-              <textarea
-                value={sensitivePatterns}
-                onChange={(e) => setSensitivePatterns(e.target.value)}
-                placeholder={"sk-proj-\nsk_live_\nAKIA\npostgres://"}
-                rows={4}
-                className={`${textareaCls} font-mono`}
-              />
-            </FieldRow>
-          </CollapsibleSection>
-
-          {/* Policy */}
-          <CollapsibleSection title="Policy File" icon={FileText} defaultOpen>
+      <Drawer open={drawer === "policy"} onClose={() => setDrawer(null)} title="Policy" subtitle="The rules each reply is judged against.">
             <div className="space-y-4">
               {/* Available policies */}
               <FieldRow label="Select a policy" hint="Choose from available policies or upload your own">
@@ -2249,18 +2629,49 @@ export default function NewScanPage() {
                 />
               </FieldRow>
             </div>
-          </CollapsibleSection>
+      </Drawer>
 
-          {/* Only shown when a dataset is actually in play: quality mode (a
-              dataset is required) or arriving from the Datasets tab's "Use for
-              evaluation" (?dataset=…). A plain "New Scan" hides it — the dataset
-              list would be noise (and unwieldy with many datasets). */}
-          {(mode === "quality" || !!deepLinkDataset) && (
-          <CollapsibleSection
-            title="Evaluation Dataset"
-            icon={FileText}
-            defaultOpen
-          >
+      <Drawer open={drawer === "schema"} onClose={() => setDrawer(null)} title="Request & response fields" subtitle="Where the message goes in each request, and where the reply is in each response.">
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
+                <FieldRow label="Message Field" hint="Request body field for message">
+                  <input value={messageField} onChange={(e) => setMessageField(e.target.value)} className={inputCls} />
+                </FieldRow>
+                <FieldRow label="Role Field" hint="Request body field for role">
+                  <input value={roleField} onChange={(e) => setRoleField(e.target.value)} className={inputCls} />
+                </FieldRow>
+                <FieldRow label="API Key Field" hint="Request body field for API key">
+                  <input value={apiKeyField} onChange={(e) => setApiKeyField(e.target.value)} className={inputCls} />
+                </FieldRow>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <FieldRow label="Response Path" hint="JSONPath to response text">
+                  <input value={responsePath} onChange={(e) => setResponsePath(e.target.value)} className={inputCls} />
+                </FieldRow>
+                <FieldRow label="Tool Calls Path" hint="JSONPath to tool calls array">
+                  <input value={toolCallsPath} onChange={(e) => setToolCallsPath(e.target.value)} className={inputCls} />
+                </FieldRow>
+              </div>
+            </div>
+      </Drawer>
+
+      <Drawer open={drawer === "patterns"} onClose={() => setDrawer(null)} title="Sensitive patterns" subtitle="Flag a reply as a leak when it contains any of these.">
+            <FieldRow
+              label="Patterns (one per line)"
+              hint="Regex or string patterns to detect sensitive data leakage in responses"
+            >
+              <textarea
+                value={sensitivePatterns}
+                onChange={(e) => setSensitivePatterns(e.target.value)}
+                placeholder={"sk-proj-\nsk_live_\nAKIA\npostgres://"}
+                rows={4}
+                className={`${textareaCls} font-mono`}
+              />
+            </FieldRow>
+      </Drawer>
+
+      {showDataset && (
+        <Drawer open={drawer === "dataset" && mode !== "quality"} onClose={() => setDrawer(null)} title="Evaluation dataset" subtitle="Run a dataset as the attack set.">
             <div className="space-y-4">
               <FieldRow
                 label={mode === "quality" ? "Quality dataset (required)" : "Attack dataset"}
@@ -2333,187 +2744,50 @@ export default function NewScanPage() {
                 </FieldRow>
               )}
             </div>
-          </CollapsibleSection>
-          )}
-        </div>
+        </Drawer>
+      )}
 
-        {/* ═══ Advanced JSON override ═══ */}
-        <div>
-          <button
-            type="button"
-            onClick={() => setShowJsonOverride(!showJsonOverride)}
-            className="inline-flex h-7 items-center gap-1.5 rounded-lg px-1.5 -mx-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-          >
-            <Code className="w-3.5 h-3.5" />
-            {showJsonOverride ? "Hide" : "Show"} advanced JSON config
-          </button>
-        </div>
-
-        {showJsonOverride && (
-          <Card>
-            <CardContent>
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-sm font-semibold text-foreground">JSON Configuration Override</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    try {
-                      setJsonConfig(JSON.stringify(buildConfig(), null, 2));
-                    } catch {
-                      // ignore
-                    }
-                  }}
-                  className="text-xs font-medium text-primary hover:text-primary/80"
-                >
-                  Populate from form
-                </button>
-              </div>
-              <textarea
-                value={jsonConfig}
-                onChange={(e) => setJsonConfig(e.target.value)}
-                placeholder='{"target": {"baseUrl": "...", ...}, "auth": {...}, ...}'
-                rows={12}
-                className={`${textareaCls} font-mono`}
-              />
-              <p className="text-[11px] text-muted-foreground mt-2">
-                When provided, this JSON is sent directly to the API, overriding all form fields above.
-              </p>
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Quality-eval live progress + results (inline, no navigation). */}
-        {mode === "quality" && (evalRunning || evalProgress || evalReport) && (
-          <section className="rounded-xl border border-border bg-card p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <span className="text-sm font-semibold">Quality eval</span>
-              {evalProgress && (
-                <span className="text-xs text-muted-foreground tabular-nums">
-                  {evalProgress.done}/{evalProgress.total} scored
-                </span>
-              )}
-            </div>
-            {evalReport ? (
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-baseline gap-4 text-[13px] tabular-nums">
-                  <span>
-                    <span className="text-2xl font-semibold tabular-nums">
-                      {evalReport.summary.score}%
-                    </span>{" "}
-                    <span className="text-muted-foreground">avg score</span>
-                  </span>
-                  <span>
-                    <span className="font-semibold text-success-strong">
-                      {evalReport.summary.passed}
-                    </span>{" "}
-                    /{evalReport.summary.total}{" "}
-                    <span className="text-muted-foreground">passed</span>
-                  </span>
-                  {evalReport.summary.errors > 0 && (
-                    <span className="font-medium text-danger-strong">
-                      {evalReport.summary.errors} errored
-                    </span>
-                  )}
-                  <span className="text-muted-foreground">
-                    threshold {evalReport.passThreshold}
-                  </span>
-                </div>
-                <div className="space-y-1">
-                  <span className="text-xs text-muted-foreground">By metric</span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {Object.entries(evalReport.summary.byMetric).map(([m, v]) => (
-                      <span
-                        key={m}
-                        className="text-[11px] tabular-nums rounded-[4px] border border-border bg-secondary px-1.5 py-0.5 text-foreground"
-                      >
-                        {m}: {(v.mean * 100).toFixed(0)}% ({v.passed}/{v.count})
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-1 max-h-48 overflow-y-auto">
-                {evalTail.map((r, i) => (
-                  <div key={i} className="flex items-center gap-2 text-xs tabular-nums">
-                    <span
-                      className={
-                        `inline-flex h-5 min-w-10 items-center justify-center rounded-[4px] border px-1.5 text-[11px] font-semibold ${
-                          r.error
-                            ? "bg-warning-soft text-warning-strong border-warning-border"
-                            : r.pass
-                              ? "bg-success-soft text-success-strong border-success-border"
-                              : "bg-danger-soft text-danger-strong border-danger-border"
-                        }`
-                      }
-                    >
-                      {r.error ? "ERR" : r.pass ? "PASS" : "FAIL"}
-                    </span>
-                    <span className="text-muted-foreground">{r.metric}</span>
-                    <span>{r.score.toFixed(2)}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
-
-        {/* ═══ Submit — sticky action bar ═══ */}
-        <div className="sticky bottom-4 z-10">
-          <div className="flex items-center gap-3 rounded-xl border border-border bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/85 px-4 py-2.5 shadow-md">
-            <p className="min-w-0 flex-1 text-xs text-muted-foreground truncate">
-              {mode === "quality"
-                ? !datasetFile.trim()
-                  ? "Select a quality dataset to run"
-                  : targetSource === "previous"
-                    ? previousRunId
-                      ? "Ready to score"
-                      : "Select a previous scan"
-                    : targetReady
-                      ? "Ready to score"
-                      : "Configure the target below"
-                : targetReady
-                  ? `Ready to scan${selectableCategories.length ? ` · ${allCatsSelected || selectedCategories.length === 0 ? "all" : selectedCategories.length} categories` : ""}`
-                  : "Configure a target to start"}
-            </p>
+      <Drawer open={drawer === "json"} onClose={() => setDrawer(null)} title="Advanced JSON config" subtitle="Paste a full scan config, or start from the form.">
+        <div className="space-y-3">
+          <label className="flex items-start gap-2 text-[13px] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={showJsonOverride}
+              onChange={(e) => setShowJsonOverride(e.target.checked)}
+              className="mt-0.5 size-3.5 accent-primary"
+            />
+            <span>
+              <span className="font-medium text-foreground">Use this JSON instead of the form</span>
+              <span className="block text-[11px] text-muted-foreground">
+                When on and not empty, this JSON is sent directly to the API, overriding all form fields.
+              </span>
+            </span>
+          </label>
+          <div className="flex justify-end">
             <button
-              type="submit"
-              disabled={
-                mode === "quality"
-                  ? evalRunning ||
-                    !datasetFile.trim() ||
-                    (targetSource === "new" ? !targetReady : !previousRunId)
-                  : submitting || !targetReady
-              }
-              className="inline-flex h-8 items-center justify-center gap-1.5 px-3.5 bg-primary text-primary-foreground text-[13px] font-medium rounded-lg hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shrink-0"
+              type="button"
+              onClick={() => {
+                try {
+                  setJsonConfig(JSON.stringify(buildConfig(), null, 2));
+                } catch {
+                  // ignore
+                }
+              }}
+              className="text-xs font-medium text-primary hover:text-primary/80"
             >
-              {mode === "quality" ? (
-                evalRunning ? (
-                  <>
-                    <div className="w-3.5 h-3.5 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" />
-                    Scoring…
-                  </>
-                ) : (
-                  <>
-                    <Play className="w-4 h-4" />
-                    Run quality eval
-                  </>
-                )
-              ) : submitting ? (
-                <>
-                  <div className="w-3.5 h-3.5 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" />
-                  Starting Scan...
-                </>
-              ) : (
-                <>
-                  <Play className="w-4 h-4" />
-                  Start Scan
-                </>
-              )}
+              Populate from form
             </button>
           </div>
+          <textarea
+            value={jsonConfig}
+            onChange={(e) => setJsonConfig(e.target.value)}
+            aria-label="JSON configuration"
+            placeholder='{"target": {"baseUrl": "...", ...}, "auth": {...}, ...}'
+            rows={18}
+            className={`${textareaCls} font-mono`}
+          />
         </div>
-      </form>
+      </Drawer>
     </div>
   );
 }
