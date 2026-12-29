@@ -11,6 +11,7 @@ import {
   buildClearPendingSubscriptionCookie,
   readPendingSubscription,
 } from "./pending-cookie.js";
+import { refreshEntitlement } from "./entitlements.js";
 import { isAwsMarketplaceEnabled } from "./run-access.js";
 
 export type LinkOutcome =
@@ -34,6 +35,7 @@ export async function linkPendingSubscription(
   tenantId: string,
   email: string | undefined | null,
   cookieHeader: string | undefined,
+  refresh: (subscriptionId: string) => Promise<boolean> = refreshEntitlement,
 ): Promise<LinkOutcome> {
   if (!isAwsMarketplaceEnabled() || !isDbConfigured() || !tenantId) return "none";
   const subscriptionId = readPendingSubscription(cookieHeader);
@@ -47,7 +49,17 @@ export async function linkPendingSubscription(
       RETURNING id`,
     [tenantId, subscriptionId, email || null],
   );
-  if (linked.rows.length > 0) return "linked";
+  if (linked.rows.length > 0) {
+    // What the buyer bought. A failure here must not undo the link: the timer reads it again.
+    try {
+      await refresh(subscriptionId);
+    } catch (e) {
+      console.error(
+        `[aws-marketplace] entitlement read after link failed: ${(e as Error)?.message ?? "error"}`,
+      );
+    }
+    return "linked";
+  }
 
   const { rows } = await query<{ tenant_id: string | null; status: string }>(
     "SELECT tenant_id, status FROM aws_subscriptions WHERE id = $1",

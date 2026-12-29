@@ -111,17 +111,21 @@ the database stood in by `vi.mock("../lib/db.js")`. No test touches real AWS or 
 
 ### Part 5. Entitlements
 
-- [ ] T16. Add `readEntitlements` (AWS list in, `{unit: quantity}` and the latest end date out) and
+- [x] T16. Add `readEntitlements` (AWS list in, `{unit: quantity}` and the latest end date out) and
   `refreshEntitlement(subscriptionId, fetcher)`, which stores them and keeps the old values when
   AWS cannot be reached. The real `GetEntitlements` call, filtered by LicenseArn and paged, is the
   default fetcher. — _files:_ `lib/aws-marketplace/entitlements.ts`,
   `tests/aws-entitlements.test.ts` — _verify:_ the test covers two units, two pages, a fetcher that
-  throws (stored values untouched, returns false), and an empty list.
-- [ ] T17. Add `refreshDueEntitlements`: every active subscription not read in the last day, 20 per
+  throws (stored values untouched, returns false), and an empty list. Passed on 29 Dec 2026 (8
+  tests with T17). Paging is in the code but was not exercised: the local stand-in answers in one
+  page.
+- [x] T17. Add `refreshDueEntitlements`: every active subscription not read in the last day, 20 per
   call. Call `refreshEntitlement` once after a link in T12; a failure there does not undo the
   link. — _files:_ `lib/aws-marketplace/entitlements.ts`, `lib/aws-marketplace/link.ts` —
   _verify:_ the test shows a fresh row is skipped, a stale row is read, and a link survives a
-  failing fetcher.
+  failing fetcher. Passed on 29 Dec 2026. On the local server, linking a new subscription made one
+  real `GetEntitlements` call to the stand-in, filtered by that LicenseArn, and the row and the
+  status route then showed the two units and the later end date.
 
 ### Part 7. Subscription events and the timer
 

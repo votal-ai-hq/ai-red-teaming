@@ -38,12 +38,32 @@ afterEach(() => {
 describe("linkPendingSubscription", () => {
   it("links a pending subscription to the organization", async () => {
     db.query.mockResolvedValueOnce({ rows: [{ id: "sub-1" }] });
-    expect(await linkPendingSubscription("t1", "buyer@example.com", cookieFor("sub-1"))).toBe("linked");
+    const refresh = vi.fn().mockResolvedValue(true);
+    expect(await linkPendingSubscription("t1", "buyer@example.com", cookieFor("sub-1"), refresh)).toBe(
+      "linked",
+    );
     const [sql, params] = db.query.mock.calls[0];
     // The conditions are in the update itself, so two sign-ins at once can't both win.
     expect(sql).toContain("tenant_id IS NULL AND status = 'pending'");
     expect(params).toEqual(["t1", "sub-1", "buyer@example.com"]);
     expect(db.query).toHaveBeenCalledTimes(1);
+    // What was bought is read once, straight after the link.
+    expect(refresh).toHaveBeenCalledWith("sub-1");
+  });
+
+  it("stays linked when the entitlement read fails", async () => {
+    db.query.mockResolvedValueOnce({ rows: [{ id: "sub-1" }] });
+    const refresh = vi.fn().mockRejectedValue(new Error("aws down"));
+    expect(await linkPendingSubscription("t1", null, cookieFor("sub-1"), refresh)).toBe("linked");
+  });
+
+  it("does not read entitlements when nothing was linked", async () => {
+    db.query
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ tenant_id: "t1", status: "active" }] });
+    const refresh = vi.fn();
+    await linkPendingSubscription("t1", null, cookieFor("sub-1"), refresh);
+    expect(refresh).not.toHaveBeenCalled();
   });
 
   it("does nothing without a cookie, with a tampered one, or with the switch off", async () => {
