@@ -15,22 +15,24 @@ the database stood in by `vi.mock("../lib/db.js")`. No test touches real AWS or 
 
 ### Part 1. Tables
 
-- [ ] T1. Add `aws_subscriptions` and `aws_usage_records`. The file is written and pushed; the
-  check below has not been run. — _files:_ `lib/migrations/008-aws-marketplace.sql` — _verify:_
-  against the local Postgres from `docker-compose.yml`, the file runs clean twice and the second run
-  changes nothing; a second row with the same `license_arn` is refused; an `aws_account_id` that is
-  not 12 digits is refused.
+- [x] T1. Add `aws_subscriptions` and `aws_usage_records`. — _files:_
+  `lib/migrations/008-aws-marketplace.sql` — _verify:_ against a local Postgres, the file runs
+  clean twice and the second run changes nothing; a second row with the same `license_arn` is
+  refused; an `aws_account_id` that is not 12 digits is refused. Passed on 29 Dec 2026 against a
+  throwaway local Postgres 16 with migrations 001 to 007 applied first (Docker was not running, so
+  not the one from `docker-compose.yml`). A bad `status` and a repeated `source_ref` were refused too.
 - [ ] T2. **(Sai)** Run the file in the SQL editor of every instance's database, before any code
   from part 2 on is deployed there. — _files:_ none — _verify:_ both tables exist on each instance.
 
 ### Part 2. The run check
 
-- [ ] T3. Add `decideRunAccess` (rows in, answer out, no database) and `getRunAccess(tenantId)`,
+- [x] T3. Add `decideRunAccess` (rows in, answer out, no database) and `getRunAccess(tenantId)`,
   with the fixed refusal message and the code `AWS_SUBSCRIPTION_INACTIVE`. Add
   `isAwsMarketplaceEnabled()` here, used by every later part. — _files:_
   `lib/aws-marketplace/run-access.ts`, `tests/aws-run-access.test.ts` — _verify:_ the test covers
   no rows (allowed, direct), one active (allowed, AWS), all ended (refused), active and ended
-  together (allowed).
+  together (allowed). Passed on 29 Dec 2026 (9 tests), with the switch off, no database, and a
+  database error (throws, so the run is not started) covered as well.
 - [ ] T4. Call the check in `POST /api/run`, after `rejectServerAccessForSelfSignup` and before
   `enqueueJob`. Answer 402 with the code. Skip it, without reading the table, when the switch is
   off. — _files:_ `dashboard/server.ts` — _verify:_ on the local server: switch off, a run starts;
