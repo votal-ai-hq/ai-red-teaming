@@ -48,7 +48,7 @@ function getSessionCookieName(): string {
   return getCookieSecure() ? "__Host-rt_session" : "rt_session";
 }
 
-function getSessionSecret(): string {
+export function getSessionSecret(): string {
   const secret =
     process.env.SIMPLE_AUTH_SESSION_SECRET || process.env.SESSION_SECRET;
 
@@ -77,7 +77,7 @@ function getSessionTtlSeconds(): number {
   return Math.max(1, hours) * 60 * 60;
 }
 
-function getCookieSecure(): boolean {
+export function getCookieSecure(): boolean {
   if (process.env.SIMPLE_AUTH_COOKIE_SECURE === "false") return false;
   return true;
 }
@@ -174,7 +174,7 @@ function findSimpleAuthUser(username: string): SimpleAuthUser | undefined {
   return parseSimpleAuthUsers().find((user) => user.username === username);
 }
 
-function parseCookies(
+export function parseCookies(
   cookieHeader: string | undefined,
 ): Record<string, string> {
   const cookies: Record<string, string> = {};
