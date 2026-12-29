@@ -49,24 +49,31 @@ the database stood in by `vi.mock("../lib/db.js")`. No test touches real AWS or 
 
 ### Part 4. Sign-up from AWS (written now, proven in part 10)
 
-- [ ] T7. Add the AWS SDK packages for metering, entitlements and SQS, pinned to one version. —
+- [x] T7. Add the AWS SDK packages for metering, entitlements and SQS, pinned to one version. —
   _files:_ `package.json`, `package-lock.json` — _verify:_ `npm run typecheck`; a search confirms no
-  other file imports an AWS SDK.
-- [ ] T8. Add the pending cookie: sign and verify a subscription id with
-  `SIMPLE_AUTH_SESSION_SECRET` and the prefix `aws-pending:`, good for 7 days. — _files:_
-  `lib/aws-marketplace/pending-cookie.ts`, `tests/aws-pending-cookie.test.ts` — _verify:_ a signed
-  value verifies; a changed id, a changed signature and an expired value all return null.
-- [ ] T9. Add `registerPendingSubscription(token, resolve)`: resolve the token, refuse another
+  other file imports an AWS SDK. Done on 29 Dec 2026 at 3.1161.0, the version DAST runs.
+- [x] T8. Add the pending cookie: sign and verify a subscription id with
+  `SIMPLE_AUTH_SESSION_SECRET` and the prefix `aws-pending:`, good for 7 days. Three existing
+  helpers in `lib/auth-simple.ts` are now exported so the secret, the Secure flag and cookie
+  parsing are reused, not copied. — _files:_ `lib/aws-marketplace/pending-cookie.ts`,
+  `lib/auth-simple.ts`, `tests/aws-register.test.ts` — _verify:_ a signed value verifies; a
+  changed id, a changed signature and an expired value all return null. Passed on 29 Dec 2026,
+  with another secret and a value signed without the prefix refused as well.
+- [x] T9. Add `registerPendingSubscription(token, resolve)`: resolve the token, refuse another
   product code, insert one row with `ON CONFLICT DO NOTHING`, return the row. The real
   `ResolveCustomer` call is the default for `resolve`. Only the AWS error's name is logged. —
   _files:_ `lib/aws-marketplace/register.ts`, `tests/aws-register.test.ts` — _verify:_ with a
   stand-in resolver: a good token makes one row; the same token again keeps the row and its status;
   a wrong product code makes no row; a resolver that throws gives the fixed "start again" message.
-- [ ] T10. Add `POST /api/aws-marketplace/register`: 404 when the switch is off, rate-limited,
+  Passed on 29 Dec 2026 (13 tests with T8), including that the token never reaches the log.
+- [x] T10. Add `POST /api/aws-marketplace/register`: 404 when the switch is off, rate-limited,
   form body read with `URLSearchParams`, cookie set, 303 to `/?aws=1`. Add the path to the
   no-sign-in list. — _files:_ `dashboard/server.ts`, `lib/middleware.ts` — _verify:_ on the local
   server with a stand-in resolver: switch off gives 404; a missing token gives 400; a good token
-  gives 303 with the cookie and a pending row.
+  gives 303 with the cookie and a pending row. Passed on 29 Dec 2026. The stand-in was a local
+  server answering as AWS, with the SDK pointed at it by `AWS_ENDPOINT_URL` and dummy credentials,
+  so the real `ResolveCustomer` call path ran. Also seen: a bad token and another product's token
+  give 400 and no row; the same token twice leaves one row; the log holds only the error's name.
 - [ ] T11. Open the sign-in screen on "Create an account" when the address carries `aws=1`, with
   one line saying the AWS subscription will be attached to the account. — _files:_
   `dashboard/ui/src/components/auth/AuthGate.tsx`, `dashboard/ui/src/components/auth/LoginForm.tsx`

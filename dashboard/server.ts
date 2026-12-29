@@ -63,7 +63,9 @@ import {
   testLlmCredential,
   validateLlmKeyInput,
 } from "../lib/llm-credentials.js";
-import { getRunAccess } from "../lib/aws-marketplace/run-access.js";
+import { getRunAccess, isAwsMarketplaceEnabled } from "../lib/aws-marketplace/run-access.js";
+import { registerPendingSubscription } from "../lib/aws-marketplace/register.js";
+import { buildPendingSubscriptionCookie } from "../lib/aws-marketplace/pending-cookie.js";
 import { formatErrorDetails } from "../lib/error-utils.js";
 import { listDatasets } from "../lib/dataset/list.js";
 import { groupEvalRuns } from "../lib/dataset/eval-trends.js";
@@ -1202,6 +1204,43 @@ const server = createServer(
           signupEnabled: isSignupEnabled(),
         }),
       );
+      return;
+    }
+
+    // POST /api/aws-marketplace/register — where AWS Marketplace sends a buyer's
+    // browser after they subscribe. AWS posts a form with one field,
+    // x-amzn-marketplace-token; nothing else is trusted. The buyer has no account
+    // here yet, so a signed cookie carries the subscription to the link step
+    // after they sign up or sign in.
+    if (url.pathname === "/api/aws-marketplace/register" && req.method === "POST") {
+      const text = (status: number, body: string) => {
+        res.writeHead(status, { "Content-Type": "text/plain; charset=utf-8" });
+        res.end(body);
+      };
+      // Off unless switched on, so the route does not exist on instances not listed on AWS
+      if (!isAwsMarketplaceEnabled() || !isDbConfigured()) return text(404, "Not found");
+      const clientIp = req.headers["x-forwarded-for"]?.toString().split(",")[0].trim() || req.socket.remoteAddress || "unknown";
+      const { allowed, retryAfterSec } = checkApiRateLimit(clientIp, "aws-register");
+      if (!allowed) {
+        res.setHeader("Retry-After", String(retryAfterSec));
+        return text(429, "Too many requests. Please try again later.");
+      }
+      try {
+        const token = new URLSearchParams(await readBody(req)).get("x-amzn-marketplace-token")?.trim();
+        if (!token) return text(400, "Missing AWS Marketplace token. Start again from AWS Marketplace.");
+        const result = await registerPendingSubscription(token);
+        if (!result.ok) return text(400, result.reason);
+        // 303 so the browser follows with a GET instead of re-posting the token
+        res.writeHead(303, {
+          Location: "/?aws=1",
+          "Set-Cookie": buildPendingSubscriptionCookie(result.subscriptionId),
+        });
+        res.end();
+      } catch (err) {
+        // The name only: an error from the AWS call can echo the token back
+        console.error(`[aws-marketplace] register failed: ${(err as Error)?.name ?? "error"}`);
+        text(500, "Something went wrong setting up your subscription. Start again from AWS Marketplace.");
+      }
       return;
     }
 

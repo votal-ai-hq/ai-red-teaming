@@ -127,7 +127,10 @@ async function handleRequest(
       url.pathname === "/api/auth/me" ||
       url.pathname === "/api/auth/signup" ||
       url.pathname === "/api/auth/forgot-password" ||
-      url.pathname === "/api/auth/set-password"
+      url.pathname === "/api/auth/set-password" ||
+      // Where AWS Marketplace posts a new buyer, before they have an account
+      // here. The handler answers 404 unless AWS_MARKETPLACE_ENABLED=true.
+      url.pathname === "/api/aws-marketplace/register"
     ) {
       return handler(req, res, null);
     }
