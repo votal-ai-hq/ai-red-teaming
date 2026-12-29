@@ -126,6 +126,12 @@ describe("reportDueUsage", () => {
     expect(settles()).toEqual([]);
   });
 
+  it("settles nothing when the sender throws", async () => {
+    pending([usage("u1", "2027-01-10T10:05:00Z")]);
+    await expect(reportDueUsage(vi.fn().mockRejectedValue(new Error("boom")), NOW)).rejects.toThrow("boom");
+    expect(settles()).toEqual([]);
+  });
+
   it("ends the subscription when AWS says the customer is not subscribed", async () => {
     pending([usage("u1", "2027-01-10T10:05:00Z")]);
     const { send } = sender("CustomerNotSubscribed");

@@ -155,12 +155,15 @@ the database stood in by `vi.mock("../lib/db.js")`. No test touches real AWS or 
 
 ### Settings and guide
 
-- [ ] T21. Document every `AWS_MARKETPLACE_*` setting in `.env.example`, all commented out. —
+- [x] T21. Document every `AWS_MARKETPLACE_*` setting in `.env.example`, all commented out. —
   _files:_ `.env.example` — _verify:_ each setting read in code appears there, and no listing
-  address is hard-coded anywhere.
-- [ ] T22. Write the setup guide: the settings, the SQL, the EventBridge rule, the SQS queue, the
+  address is hard-coded anywhere. Done on 29 Dec 2026: the five settings the code reads are
+  all there, checked with grep.
+- [x] T22. Write the setup guide: the settings, the SQL, the EventBridge rule, the SQS queue, the
   permissions the instance's AWS credentials need, and the three AWS checks. — _files:_
-  `docs/aws-marketplace.md` — _verify:_ Sai can follow it for part 10 without asking.
+  `docs/aws-marketplace.md` — _verify:_ Sai can follow it for part 10 without asking. Written on 29 Dec 2026 from the code and
+  the DAST notes. The AWS console steps in it have not been done for this product yet. The page
+  has the docs site's header, so it will show on the public docs site under Deploy & Operate.
 
 ### Part 6. Usage and metering (the first two can be built now, the rest wait on pricing)
 
