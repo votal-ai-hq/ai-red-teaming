@@ -117,8 +117,10 @@ It is called from the three places a buyer becomes signed in or is seen signed i
 `set-password`, after `login`, and in `GET /api/auth/me` (a buyer who was already signed in when
 they came from AWS). Each clears the cookie once the link is made.
 
-Any signed-in account may link, because every sign-up account is the admin of its own tenant. There
-is no "owner only" rule as in DAST.
+Any account made by email sign-up may link, because each is the admin of its own tenant. There is
+no "owner only" rule as in DAST. Users configured in the server's settings share the operator's
+organization and are never linked, so that organization can't be turned into an AWS customer by
+someone opening an AWS link while signed in as staff.
 
 `GET /api/aws-marketplace/status` returns the organization's subscription state, what it bought and
 what it has used, or `null` for a direct customer. The Settings page shows one status block from it.

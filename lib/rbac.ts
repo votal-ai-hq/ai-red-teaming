@@ -186,6 +186,13 @@ const PERMISSIONS: RoutePermission[] = [
     roles: ["admin", "viewer"],
   },
 
+  // AWS Marketplace: the organization's own subscription state (null for direct customers)
+  {
+    method: "GET",
+    pattern: /^\/api\/aws-marketplace\/status$/,
+    roles: ["admin", "viewer", "auditor"],
+  },
+
   // Audit log
   { method: "GET", pattern: /^\/api\/audit-log/, roles: ["admin", "auditor"] },
 

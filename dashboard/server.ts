@@ -65,7 +65,8 @@ import {
 } from "../lib/llm-credentials.js";
 import { getRunAccess, isAwsMarketplaceEnabled } from "../lib/aws-marketplace/run-access.js";
 import { registerPendingSubscription } from "../lib/aws-marketplace/register.js";
-import { buildPendingSubscriptionCookie } from "../lib/aws-marketplace/pending-cookie.js";
+import { buildPendingSubscriptionCookie, readPendingSubscription } from "../lib/aws-marketplace/pending-cookie.js";
+import { getAwsSubscriptionStatus, linkPendingSubscriptionForRequest } from "../lib/aws-marketplace/link.js";
 import { formatErrorDetails } from "../lib/error-utils.js";
 import { listDatasets } from "../lib/dataset/list.js";
 import { groupEvalRuns } from "../lib/dataset/eval-trends.js";
@@ -173,6 +174,7 @@ import {
   getSimpleSessionUser,
   issueAccountSession,
   loginSimpleUser,
+  validateSimpleSession,
 } from "../lib/auth-simple.js";
 import {
   isSignupEnabled,
@@ -1284,10 +1286,18 @@ const server = createServer(
           return;
         }
 
-        const { token, user } = await loginSimpleUser(username, password);
+        const { token, user, auth } = await loginSimpleUser(username, password);
+        // AWS Marketplace: a buyer who arrived from AWS and signs in to an account
+        // they already have gets the subscription attached now. Sign-up accounts
+        // only, so the operator's shared organization can never be linked.
+        const clearAws = auth.selfSignup
+          ? await linkPendingSubscriptionForRequest(auth.tenantId, auth.email, req.headers.cookie)
+          : null;
         res.writeHead(200, {
           "Content-Type": "application/json",
-          "Set-Cookie": buildSimpleSessionCookie(token),
+          "Set-Cookie": clearAws
+            ? [buildSimpleSessionCookie(token), clearAws]
+            : buildSimpleSessionCookie(token),
         });
         res.end(JSON.stringify({ ok: true, user }));
       } catch (err) {
@@ -1371,9 +1381,17 @@ const server = createServer(
             return;
           }
           const { token, user } = issueAccountSession(account);
+          // AWS Marketplace: a new buyer's subscription is attached as the account is made
+          const clearAws = await linkPendingSubscriptionForRequest(
+            account.tenantId,
+            account.email,
+            req.headers.cookie,
+          );
           res.writeHead(200, {
             "Content-Type": "application/json",
-            "Set-Cookie": buildSimpleSessionCookie(token),
+            "Set-Cookie": clearAws
+              ? [buildSimpleSessionCookie(token), clearAws]
+              : buildSimpleSessionCookie(token),
           });
           res.end(JSON.stringify({ ok: true, user }));
           return;
@@ -1440,7 +1458,25 @@ const server = createServer(
 
       try {
         const user = await getSimpleSessionUser(req.headers.cookie);
-        res.writeHead(200, { "Content-Type": "application/json" });
+        // AWS Marketplace: a buyer who was already signed in when they came from
+        // AWS is linked on this first page load. The database is touched only when
+        // the browser carries a pending subscription, and a failure here never
+        // fails this call, so it stays DB-free for everyone else.
+        let clearAws: string | null = null;
+        if (isAwsMarketplaceEnabled() && readPendingSubscription(req.headers.cookie)) {
+          try {
+            const auth = await validateSimpleSession(req.headers.cookie);
+            if (auth.selfSignup) {
+              clearAws = await linkPendingSubscriptionForRequest(auth.tenantId, auth.email, req.headers.cookie);
+            }
+          } catch {
+            // Keep the cookie; the next page load tries again
+          }
+        }
+        res.writeHead(200, {
+          "Content-Type": "application/json",
+          ...(clearAws ? { "Set-Cookie": clearAws } : {}),
+        });
         res.end(JSON.stringify({ authenticated: true, user }));
       } catch {
         res.writeHead(401, { "Content-Type": "application/json" });
@@ -1450,6 +1486,21 @@ const server = createServer(
             error: "Not authenticated",
           }),
         );
+      }
+      return;
+    }
+
+    // GET /api/aws-marketplace/status — the organization's AWS Marketplace
+    // subscription, or null for a direct customer and when the switch is off
+    if (url.pathname === "/api/aws-marketplace/status" && req.method === "GET") {
+      try {
+        const subscription = await getAwsSubscriptionStatus(ctx?.tenantId);
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ subscription }));
+      } catch (err) {
+        console.error(`[aws-marketplace] status failed: ${(err as Error)?.message ?? "error"}`);
+        res.writeHead(503, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: "Could not read the AWS Marketplace subscription. Try again." }));
       }
       return;
     }

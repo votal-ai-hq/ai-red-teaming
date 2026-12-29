@@ -81,21 +81,30 @@ the database stood in by `vi.mock("../lib/db.js")`. No test touches real AWS or 
 
 ### Part 3. Linking a subscription to an organization
 
-- [ ] T12. Add `linkPendingSubscription(tenantId, email, cookieValue)`: the id comes only from the
+- [x] T12. Add `linkPendingSubscription(tenantId, email, cookieValue)`: the id comes only from the
   cookie; the update repeats `tenant_id IS NULL AND status = 'pending'`; a row linked to another
   tenant is refused; the same tenant linking again is fine. — _files:_
   `lib/aws-marketplace/link.ts`, `tests/aws-link.test.ts` — _verify:_ the test covers a good link,
   no cookie, a tampered cookie, a row already linked to this tenant, a row linked to another, and
-  an `ended` row.
-- [ ] T13. Call it after `set-password`, after `login`, and in `GET /api/auth/me`, and clear the
+  an `ended` row. Passed on 29 Dec 2026 (14 tests with T14). A database error keeps the cookie, so
+  the next page load tries again, and never fails the sign-in.
+- [x] T13. Call it after `set-password`, after `login`, and in `GET /api/auth/me`, and clear the
   cookie once linked. Do nothing when the switch is off. — _files:_ `dashboard/server.ts` —
   _verify:_ on the local server: register then sign up, and the row is `active` with the tenant and
   email; register then log in to an existing account, the same; register while already signed in,
-  and loading the page links it.
-- [ ] T14. Add `GET /api/aws-marketplace/status`: the organization's state, what it bought and its
+  and loading the page links it. Passed on 29 Dec 2026 on the local server, all three, each
+  clearing the cookie. Only accounts made by email sign-up are linked: the operator's env user
+  kept its cookie and its shared organization was not linked. A second organization presenting a
+  subscription that belongs to another was refused and stayed a direct customer. After the rows
+  were set to `ended`, the buyer's run got 402, past runs still listed, and a direct customer's
+  run started.
+- [x] T14. Add `GET /api/aws-marketplace/status`: the organization's state, what it bought and its
   term end, or `null` for a direct customer or with the switch off. — _files:_
-  `dashboard/server.ts`, `lib/aws-marketplace/link.ts` — _verify:_ a direct customer gets `null`;
-  an AWS customer gets `active` or `ended`; another tenant's rows are never returned.
+  `dashboard/server.ts`, `lib/aws-marketplace/link.ts`, `lib/rbac.ts` — _verify:_ a direct customer
+  gets `null`;
+  an AWS customer gets `active` or `ended`; another tenant's rows are never returned. Passed on
+  29 Dec 2026 on the local server; no session gets 401. A rule in `lib/rbac.ts` lets every
+  signed-in role read it, since routes without a rule are denied.
 - [ ] T15. Show one status block on the Settings page, only when the status is not `null`. —
   _files:_ `dashboard/ui/src/pages/SettingsPage/index.tsx`, `dashboard/ui/src/api/settings.ts` —
   _verify:_ a direct customer's Settings page is unchanged; an AWS customer sees the block.
