@@ -63,6 +63,7 @@ import {
   testLlmCredential,
   validateLlmKeyInput,
 } from "../lib/llm-credentials.js";
+import { getRunAccess } from "../lib/aws-marketplace/run-access.js";
 import { formatErrorDetails } from "../lib/error-utils.js";
 import { listDatasets } from "../lib/dataset/list.js";
 import { groupEvalRuns } from "../lib/dataset/eval-trends.js";
@@ -1447,6 +1448,16 @@ const server = createServer(
         // on a shared instance unless explicitly enabled.
         if (rejectMcpStdioIfDisabled(config, res)) return;
         if (rejectServerAccessForSelfSignup(config, ctx, res)) return;
+
+        // AWS Marketplace: an organization that subscribed through AWS can start
+        // a run only while a subscription of its is active. Direct customers, and
+        // every instance with AWS_MARKETPLACE_ENABLED unset, pass straight through.
+        const access = await getRunAccess(ctx?.tenantId);
+        if (!access.allowed) {
+          res.writeHead(402, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: access.reason, code: access.code }));
+          return;
+        }
 
         // Keep a saved-plan tag only for a plan this tenant has (per-plan run history)
         if (config.savedPlan !== undefined) {

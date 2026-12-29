@@ -33,13 +33,16 @@ the database stood in by `vi.mock("../lib/db.js")`. No test touches real AWS or 
   no rows (allowed, direct), one active (allowed, AWS), all ended (refused), active and ended
   together (allowed). Passed on 29 Dec 2026 (9 tests), with the switch off, no database, and a
   database error (throws, so the run is not started) covered as well.
-- [ ] T4. Call the check in `POST /api/run`, after `rejectServerAccessForSelfSignup` and before
+- [x] T4. Call the check in `POST /api/run`, after `rejectServerAccessForSelfSignup` and before
   `enqueueJob`. Answer 402 with the code. Skip it, without reading the table, when the switch is
   off. — _files:_ `dashboard/server.ts` — _verify:_ on the local server: switch off, a run starts;
   switch on with no rows, a run starts; with an `ended` row, 402 and no row in `runs`; with an
-  `active` row, a run starts.
-- [ ] T5. Confirm `enqueueJob` still has one caller, so no run can start another way. — _files:_
-  none — _verify:_ a search for `enqueueJob(` finds only `POST /api/run`.
+  `active` row, a run starts. Passed on 29 Dec 2026 on the local server against the local Postgres,
+  signed in as the env user: 202, 202, 402 with the code and the run count unchanged, 202. The
+  same start-up also showed the SQL run by hand first is then only recorded as version 8.
+- [x] T5. Confirm `enqueueJob` still has one caller, so no run can start another way. — _files:_
+  none — _verify:_ a search for `enqueueJob(` finds only `POST /api/run`. Checked on 29 Dec 2026:
+  the definition and that one call.
 - [ ] T6. Show the refusal on the New Scan page as a plain message with a link to the listing, not
   as a generic error. — _files:_ `dashboard/ui/src/pages/NewScanPage/index.tsx`,
   `dashboard/ui/src/api/runs.ts` — _verify:_ seen in the browser with an `ended` row.
