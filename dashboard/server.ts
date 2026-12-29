@@ -67,6 +67,7 @@ import { getRunAccess, isAwsMarketplaceEnabled } from "../lib/aws-marketplace/ru
 import { registerPendingSubscription } from "../lib/aws-marketplace/register.js";
 import { buildPendingSubscriptionCookie, readPendingSubscription } from "../lib/aws-marketplace/pending-cookie.js";
 import { getAwsSubscriptionStatus, linkPendingSubscriptionForRequest } from "../lib/aws-marketplace/link.js";
+import { startAwsMarketplaceTimer } from "../lib/aws-marketplace/tick.js";
 import { formatErrorDetails } from "../lib/error-utils.js";
 import { listDatasets } from "../lib/dataset/list.js";
 import { groupEvalRuns } from "../lib/dataset/eval-trends.js";
@@ -5048,6 +5049,12 @@ Be specific and reference the actual attack results. Do not be generic.`;
       // Disable DB so the rest of the server works in local mode
       process.env.__DB_DISABLED = "1";
     }
+  }
+
+  // AWS Marketplace: subscription events, entitlements and usage, once a minute.
+  // Starts only with AWS_MARKETPLACE_ENABLED=true and a database.
+  if (startAwsMarketplaceTimer()) {
+    console.log("  AWS Marketplace: enabled, timer started");
   }
 
   server.listen(PORT, () => {
