@@ -129,22 +129,29 @@ the database stood in by `vi.mock("../lib/db.js")`. No test touches real AWS or 
 
 ### Part 7. Subscription events and the timer
 
-- [ ] T18. Add `applyMarketplaceEvent`: "License Deprovisioned" ends the subscription, "License
+- [x] T18. Add `applyMarketplaceEvent`: "License Deprovisioned" ends the subscription, "License
   Updated" re-reads entitlements, another source, type or product code is ignored, and the same
   event twice changes nothing the second time. Both forms of the ARN (with and without the leading
   `arn:`) are matched. — _files:_ `lib/aws-marketplace/events.ts`, `tests/aws-events.test.ts` —
   _verify:_ the test covers each outcome: ended, already ended, refreshed, unknown subscription,
-  ignored.
-- [ ] T19. Add `drainSubscriptionEvents(queue)`: read up to 50 messages, delete a message only
+  ignored. Passed on 29 Dec 2026 (14 tests with T19 and
+  T20). An event that names a buyer account other than the one on record is treated as unknown.
+- [x] T19. Add `drainSubscriptionEvents(queue)`: read up to 50 messages, delete a message only
   after its event is applied, delete a message that is not JSON, do nothing when no queue is set.
   The real SQS queue is the default. — _files:_ `lib/aws-marketplace/events.ts`,
   `tests/aws-events.test.ts` — _verify:_ with a stand-in queue: an applied event is removed; an
-  event whose handling throws stays in the queue.
-- [ ] T20. Start one timer next to `server.listen`, only with the switch on and a database: every
+  event whose handling throws stays in the queue. Passed on 29 Dec 2026. When every message of a
+  batch fails, the tick stops asking instead of receiving the same messages again.
+- [x] T20. Start one timer next to `server.listen`, only with the switch on and a database: every
   60 seconds, drain events, refresh due entitlements, report due usage. Each step is caught on its
   own, and a tick still running is not started again. — _files:_ `dashboard/server.ts` —
   _verify:_ on the local server: switch off, no timer runs; switch on with no queue set, a tick
-  logs nothing and throws nothing.
+  logs nothing and throws nothing. Passed on 29 Dec 2026. The timer lives in `lib/aws-marketplace/tick.ts`
+  so it can be tested; the server only starts it. On the local server one tick, through the real
+  SDK against the stand-in: a "License Updated" event re-read the entitlements, a "License
+  Deprovisioned" event written without the leading `arn:` ended its subscription, an event for
+  another product code changed nothing, a message that was not JSON was removed, and the queue
+  was empty afterwards. Switch off is covered by the test, not re-run on the server.
 
 ### Settings and guide
 
@@ -157,10 +164,11 @@ the database stood in by `vi.mock("../lib/db.js")`. No test touches real AWS or 
 
 ### Part 6. Usage and metering (the first two can be built now, the rest wait on pricing)
 
-- [ ] T23. Add `recordUsage`: one row per unit, and a second call with the same `source_ref` adds
+- [x] T23. Add `recordUsage`: one row per unit, and a second call with the same `source_ref` adds
   nothing and returns false. — _files:_ `lib/aws-marketplace/usage.ts`, `tests/aws-usage.test.ts`
-  — _verify:_ the test covers a first call, a repeat, and a database error that is not a duplicate.
-- [ ] T24. Add `reportDueUsage(send, now)`: one sum per subscription, unit and finished clock hour,
+  — _verify:_ the test covers a first call, a repeat, and a database error that is not a duplicate. Passed on 29 Dec 2026
+  (13 tests with T24). Nothing calls it yet: that is T26, which waits on pricing.
+- [x] T24. Add `reportDueUsage(send, now)`: one sum per subscription, unit and finished clock hour,
   five minutes after the hour; LicenseArn on each record and no ProductCode; `Success` and
   `DuplicateRecord` settle; `CustomerNotSubscribed` ends the subscription; usage older than 24
   hours is marked `expired`; an ended subscription's unfinished hour is sent at once. The real
@@ -168,7 +176,10 @@ the database stood in by `vi.mock("../lib/db.js")`. No test touches real AWS or 
   `lib/aws-marketplace/usage.ts`, `tests/aws-usage.test.ts` — _verify:_ the test covers an
   unfinished hour (not sent), a finished hour (one sum), a retry answered `DuplicateRecord`
   (settled once), `CustomerNotSubscribed`, an expired record, and a sender that throws (nothing
-  settled).
+  settled). Passed on 29 Dec 2026. On the local server, through the real SDK against the stand-in: two
+  rows in the last finished hour went as one `BatchMeterUsage` record of quantity 3 with the
+  LicenseArn and no ProductCode and were marked `reported`; a row in the current hour was not
+  sent. Not yet done against real AWS (T34).
 - [ ] T25. **Blocked on pricing.** Decide and write down in the plan: the unit names, what a plan
   includes, and the rule for when a run is billable. — _files:_ `docs/specs/aws-marketplace/plan.md`
   — _verify:_ Sai and Aayush agree with the written rule.
