@@ -1,0 +1,207 @@
+# Tasks: AI Red Teaming on AWS Marketplace (SaaS listing)
+
+**Plan:** ./plan.md
+
+Each task is small, independently verifiable, and ordered by dependency. One task is one review.
+Mark `[x]` when complete. `[-]` = dropped, with the reason. **(Sai)** = a step only Sai does: an AWS
+console step, a command that uses AWS keys, or SQL in a hosted database.
+
+Every code task ends with `npm run typecheck`, `npm run lint` and `npm test`.
+
+Tests follow the repo's convention: vitest files in `tests/`, with AWS passed in as a stand-in and
+the database stood in by `vi.mock("../lib/db.js")`. No test touches real AWS or a hosted database.
+
+## Tasks
+
+### Part 1. Tables
+
+- [ ] T1. Add `aws_subscriptions` and `aws_usage_records`. The file is written and pushed; the
+  check below has not been run. — _files:_ `lib/migrations/008-aws-marketplace.sql` — _verify:_
+  against the local Postgres from `docker-compose.yml`, the file runs clean twice and the second run
+  changes nothing; a second row with the same `license_arn` is refused; an `aws_account_id` that is
+  not 12 digits is refused.
+- [ ] T2. **(Sai)** Run the file in the SQL editor of every instance's database, before any code
+  from part 2 on is deployed there. — _files:_ none — _verify:_ both tables exist on each instance.
+
+### Part 2. The run check
+
+- [ ] T3. Add `decideRunAccess` (rows in, answer out, no database) and `getRunAccess(tenantId)`,
+  with the fixed refusal message and the code `AWS_SUBSCRIPTION_INACTIVE`. Add
+  `isAwsMarketplaceEnabled()` here, used by every later part. — _files:_
+  `lib/aws-marketplace/run-access.ts`, `tests/aws-run-access.test.ts` — _verify:_ the test covers
+  no rows (allowed, direct), one active (allowed, AWS), all ended (refused), active and ended
+  together (allowed).
+- [ ] T4. Call the check in `POST /api/run`, after `rejectServerAccessForSelfSignup` and before
+  `enqueueJob`. Answer 402 with the code. Skip it, without reading the table, when the switch is
+  off. — _files:_ `dashboard/server.ts` — _verify:_ on the local server: switch off, a run starts;
+  switch on with no rows, a run starts; with an `ended` row, 402 and no row in `runs`; with an
+  `active` row, a run starts.
+- [ ] T5. Confirm `enqueueJob` still has one caller, so no run can start another way. — _files:_
+  none — _verify:_ a search for `enqueueJob(` finds only `POST /api/run`.
+- [ ] T6. Show the refusal on the New Scan page as a plain message with a link to the listing, not
+  as a generic error. — _files:_ `dashboard/ui/src/pages/NewScanPage/index.tsx`,
+  `dashboard/ui/src/api/runs.ts` — _verify:_ seen in the browser with an `ended` row.
+
+### Part 4. Sign-up from AWS (written now, proven in part 10)
+
+- [ ] T7. Add the AWS SDK packages for metering, entitlements and SQS, pinned to one version. —
+  _files:_ `package.json`, `package-lock.json` — _verify:_ `npm run typecheck`; a search confirms no
+  other file imports an AWS SDK.
+- [ ] T8. Add the pending cookie: sign and verify a subscription id with
+  `SIMPLE_AUTH_SESSION_SECRET` and the prefix `aws-pending:`, good for 7 days. — _files:_
+  `lib/aws-marketplace/pending-cookie.ts`, `tests/aws-pending-cookie.test.ts` — _verify:_ a signed
+  value verifies; a changed id, a changed signature and an expired value all return null.
+- [ ] T9. Add `registerPendingSubscription(token, resolve)`: resolve the token, refuse another
+  product code, insert one row with `ON CONFLICT DO NOTHING`, return the row. The real
+  `ResolveCustomer` call is the default for `resolve`. Only the AWS error's name is logged. —
+  _files:_ `lib/aws-marketplace/register.ts`, `tests/aws-register.test.ts` — _verify:_ with a
+  stand-in resolver: a good token makes one row; the same token again keeps the row and its status;
+  a wrong product code makes no row; a resolver that throws gives the fixed "start again" message.
+- [ ] T10. Add `POST /api/aws-marketplace/register`: 404 when the switch is off, rate-limited,
+  form body read with `URLSearchParams`, cookie set, 303 to `/?aws=1`. Add the path to the
+  no-sign-in list. — _files:_ `dashboard/server.ts`, `lib/middleware.ts` — _verify:_ on the local
+  server with a stand-in resolver: switch off gives 404; a missing token gives 400; a good token
+  gives 303 with the cookie and a pending row.
+- [ ] T11. Open the sign-in screen on "Create an account" when the address carries `aws=1`, with
+  one line saying the AWS subscription will be attached to the account. — _files:_
+  `dashboard/ui/src/components/auth/AuthGate.tsx`, `dashboard/ui/src/components/auth/LoginForm.tsx`
+  — _verify:_ seen in the browser; without `aws=1` the screen is unchanged.
+
+### Part 3. Linking a subscription to an organization
+
+- [ ] T12. Add `linkPendingSubscription(tenantId, email, cookieValue)`: the id comes only from the
+  cookie; the update repeats `tenant_id IS NULL AND status = 'pending'`; a row linked to another
+  tenant is refused; the same tenant linking again is fine. — _files:_
+  `lib/aws-marketplace/link.ts`, `tests/aws-link.test.ts` — _verify:_ the test covers a good link,
+  no cookie, a tampered cookie, a row already linked to this tenant, a row linked to another, and
+  an `ended` row.
+- [ ] T13. Call it after `set-password`, after `login`, and in `GET /api/auth/me`, and clear the
+  cookie once linked. Do nothing when the switch is off. — _files:_ `dashboard/server.ts` —
+  _verify:_ on the local server: register then sign up, and the row is `active` with the tenant and
+  email; register then log in to an existing account, the same; register while already signed in,
+  and loading the page links it.
+- [ ] T14. Add `GET /api/aws-marketplace/status`: the organization's state, what it bought and its
+  term end, or `null` for a direct customer or with the switch off. — _files:_
+  `dashboard/server.ts`, `lib/aws-marketplace/link.ts` — _verify:_ a direct customer gets `null`;
+  an AWS customer gets `active` or `ended`; another tenant's rows are never returned.
+- [ ] T15. Show one status block on the Settings page, only when the status is not `null`. —
+  _files:_ `dashboard/ui/src/pages/SettingsPage/index.tsx`, `dashboard/ui/src/api/settings.ts` —
+  _verify:_ a direct customer's Settings page is unchanged; an AWS customer sees the block.
+
+### Part 5. Entitlements
+
+- [ ] T16. Add `readEntitlements` (AWS list in, `{unit: quantity}` and the latest end date out) and
+  `refreshEntitlement(subscriptionId, fetcher)`, which stores them and keeps the old values when
+  AWS cannot be reached. The real `GetEntitlements` call, filtered by LicenseArn and paged, is the
+  default fetcher. — _files:_ `lib/aws-marketplace/entitlements.ts`,
+  `tests/aws-entitlements.test.ts` — _verify:_ the test covers two units, two pages, a fetcher that
+  throws (stored values untouched, returns false), and an empty list.
+- [ ] T17. Add `refreshDueEntitlements`: every active subscription not read in the last day, 20 per
+  call. Call `refreshEntitlement` once after a link in T12; a failure there does not undo the
+  link. — _files:_ `lib/aws-marketplace/entitlements.ts`, `lib/aws-marketplace/link.ts` —
+  _verify:_ the test shows a fresh row is skipped, a stale row is read, and a link survives a
+  failing fetcher.
+
+### Part 7. Subscription events and the timer
+
+- [ ] T18. Add `applyMarketplaceEvent`: "License Deprovisioned" ends the subscription, "License
+  Updated" re-reads entitlements, another source, type or product code is ignored, and the same
+  event twice changes nothing the second time. Both forms of the ARN (with and without the leading
+  `arn:`) are matched. — _files:_ `lib/aws-marketplace/events.ts`, `tests/aws-events.test.ts` —
+  _verify:_ the test covers each outcome: ended, already ended, refreshed, unknown subscription,
+  ignored.
+- [ ] T19. Add `drainSubscriptionEvents(queue)`: read up to 50 messages, delete a message only
+  after its event is applied, delete a message that is not JSON, do nothing when no queue is set.
+  The real SQS queue is the default. — _files:_ `lib/aws-marketplace/events.ts`,
+  `tests/aws-events.test.ts` — _verify:_ with a stand-in queue: an applied event is removed; an
+  event whose handling throws stays in the queue.
+- [ ] T20. Start one timer next to `server.listen`, only with the switch on and a database: every
+  60 seconds, drain events, refresh due entitlements, report due usage. Each step is caught on its
+  own, and a tick still running is not started again. — _files:_ `dashboard/server.ts` —
+  _verify:_ on the local server: switch off, no timer runs; switch on with no queue set, a tick
+  logs nothing and throws nothing.
+
+### Settings and guide
+
+- [ ] T21. Document every `AWS_MARKETPLACE_*` setting in `.env.example`, all commented out. —
+  _files:_ `.env.example` — _verify:_ each setting read in code appears there, and no listing
+  address is hard-coded anywhere.
+- [ ] T22. Write the setup guide: the settings, the SQL, the EventBridge rule, the SQS queue, the
+  permissions the instance's AWS credentials need, and the three AWS checks. — _files:_
+  `docs/aws-marketplace.md` — _verify:_ Sai can follow it for part 10 without asking.
+
+### Part 6. Usage and metering (the first two can be built now, the rest wait on pricing)
+
+- [ ] T23. Add `recordUsage`: one row per unit, and a second call with the same `source_ref` adds
+  nothing and returns false. — _files:_ `lib/aws-marketplace/usage.ts`, `tests/aws-usage.test.ts`
+  — _verify:_ the test covers a first call, a repeat, and a database error that is not a duplicate.
+- [ ] T24. Add `reportDueUsage(send, now)`: one sum per subscription, unit and finished clock hour,
+  five minutes after the hour; LicenseArn on each record and no ProductCode; `Success` and
+  `DuplicateRecord` settle; `CustomerNotSubscribed` ends the subscription; usage older than 24
+  hours is marked `expired`; an ended subscription's unfinished hour is sent at once. The real
+  `BatchMeterUsage` call, 25 records at a time, is the default sender. — _files:_
+  `lib/aws-marketplace/usage.ts`, `tests/aws-usage.test.ts` — _verify:_ the test covers an
+  unfinished hour (not sent), a finished hour (one sum), a retry answered `DuplicateRecord`
+  (settled once), `CustomerNotSubscribed`, an expired record, and a sender that throws (nothing
+  settled).
+- [ ] T25. **Blocked on pricing.** Decide and write down in the plan: the unit names, what a plan
+  includes, and the rule for when a run is billable. — _files:_ `docs/specs/aws-marketplace/plan.md`
+  — _verify:_ Sai and Aayush agree with the written rule.
+- [ ] T26. **Blocked on T25.** Count a run against the plan when it becomes billable, and record a
+  usage row for each unit past what the plan includes. — _files:_ `dashboard/server.ts`,
+  `lib/aws-marketplace/usage.ts` — _verify:_ a run inside the plan records nothing; a run past it
+  records one row; a failed or cancelled run records nothing; the same run finishing twice records
+  one row.
+- [ ] T27. **Blocked on T25.** Refuse a run the plan does not cover, where the listing has no
+  pay-as-you-go unit for it, with a message that links to the listing. Show what was bought and
+  used in the Settings block. — _files:_ `lib/aws-marketplace/run-access.ts`,
+  `dashboard/ui/src/pages/SettingsPage/index.tsx` — _verify:_ seen in the browser at the limit and
+  one below it.
+- [ ] T28. **Blocked on T25.** Add a temporary lower included amount for test buyer 110106167239,
+  so the metering test takes a few runs. Marked in the code for removal. — _files:_
+  `lib/aws-marketplace/usage.ts` — _verify:_ the test buyer goes past the plan after the lowered
+  amount; every other account is unchanged.
+
+### Part 8. AI keys
+
+- [ ] T29. Confirm that with `PLATFORM_LLM_KEYS=trusted` an AWS buyer with no saved key cannot run
+  on the server's keys, and can after saving their own. No code is expected. If the answer to open
+  question 5 is "Votal's keys", drop this task. — _files:_ none — _verify:_ on the local server,
+  as an account made through the register route.
+
+### Part 9. Regions
+
+- [ ] T30. Only if there are two instances: copy DAST's region page and signed hand-over. —
+  _files:_ `lib/aws-marketplace/region-choice.ts`, `dashboard/server.ts` — _verify:_ a hand-over
+  with a bad signature is refused, and a subscription already set up on one instance cannot be
+  released to the other.
+
+### Part 10. Proving it against AWS
+
+- [ ] T31. **(Aayush)** Create the listing in Limited state with the agreed units, put account
+  110106167239 on the allowlist, set the fulfillment address to
+  `https://<instance>/api/aws-marketplace/register`, and make a $0 private offer to the test
+  buyer. — _files:_ none — _verify:_ Sai can see the offer from the test buyer account.
+- [ ] T32. **(Sai)** On the instance: AWS credentials, the product code, the switch, the
+  EventBridge rule and the SQS queue, following the guide from T22. — _files:_ none — _verify:_
+  the server starts and a timer tick logs no error.
+- [ ] T33. **(Sai)** Accept the offer as the test buyer and sign up. — _files:_ none — _verify:_
+  the row is `active` with entitlements filled; CloudTrail shows `ResolveCustomer` and
+  `GetEntitlements` for the product.
+- [ ] T34. **(Sai)** Run past the lowered included amount and wait for the hour to end. —
+  _files:_ none — _verify:_ the usage rows are `reported`; CloudTrail shows `BatchMeterUsage` with
+  status Success.
+- [ ] T35. **(Sai)** Cancel the test subscription. — _files:_ none — _verify:_ the row becomes
+  `ended` from the event, and a new run answers 402.
+- [ ] T36. Remove the temporary lower amount from T28. — _files:_ `lib/aws-marketplace/usage.ts`
+  — _verify:_ a search for the test buyer's account id in the code finds nothing.
+- [ ] T37. **(Aayush)** Submit the listing for review. — _files:_ none — _verify:_ AWS accepts it.
+
+## Done When
+
+- A buyer can subscribe on AWS Marketplace, create an account, and start a run without help.
+- A buyer whose subscription ended cannot start a run and can still read past reports.
+- AWS shows `ResolveCustomer`, `GetEntitlements` and `BatchMeterUsage` as successful for the
+  product.
+- With `AWS_MARKETPLACE_ENABLED` unset, the app behaves exactly as it does on `main`.
+- The temporary test amount is gone.
