@@ -213,7 +213,10 @@ the database stood in by `vi.mock("../lib/db.js")`. No test touches real AWS or 
 - [ ] T29. Confirm that with `PLATFORM_LLM_KEYS=trusted` an AWS buyer with no saved key cannot run
   on the server's keys, and can after saving their own. No code is expected. If the answer to open
   question 5 is "Votal's keys", drop this task. — _files:_ none — _verify:_ on the local server,
-  as an account made through the register route.
+  as an account made through the register route. Half checked on 29 Dec 2026: with
+  `PLATFORM_LLM_KEYS=trusted` the key status route says the server's keys are not allowed for the
+  test buyer and are allowed for the operator. Left open: a run with the buyer's own saved key
+  needs a real provider key, and the decision itself (open question 5) is not made.
 
 ### Part 9. Regions
 
