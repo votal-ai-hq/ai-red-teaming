@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Link, useNavigate, useLocation } from "react-router";
-import { keySourceFor, listLlmKeys, type LlmKeysResponse } from "@/api/settings";
+import { getAwsSubscription, keySourceFor, listLlmKeys, type LlmKeysResponse } from "@/api/settings";
 import { createRun, getRuns } from "@/api/runs";
 import { UseCasePlanner, type ApprovedPlan } from "./UseCasePlanner";
 import type { RunMeta } from "@/api/types";
@@ -755,6 +755,7 @@ export default function NewScanPage() {
   // ── UI state ──
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [listingUrl, setListingUrl] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   // Connection test (HTTP/WebSocket) and the live run-size estimate.
   const [connTest, setConnTest] = useState<TargetTestResult | null>(null);
@@ -1172,6 +1173,12 @@ export default function NewScanPage() {
     } catch (err: unknown) {
       if (err instanceof SyntaxError) {
         setError("Invalid JSON in advanced config override.");
+      } else if (err instanceof Error && err.message.startsWith("API error 402: ")) {
+        // No active AWS Marketplace subscription: the server's sentence as it is, plus the listing
+        setError(err.message.slice("API error 402: ".length));
+        getAwsSubscription()
+          .then((s) => setListingUrl(s?.listingUrl ?? null))
+          .catch(() => {});
       } else {
         setError(err instanceof Error ? err.message : "Failed to start scan.");
       }
@@ -1416,7 +1423,17 @@ export default function NewScanPage() {
       {error && (
         <div role="alert" className="flex items-center gap-2.5 px-3 py-2.5 mb-4 bg-danger-soft border border-danger-border rounded-lg text-[13px] text-danger-strong">
           <AlertCircle className="w-4 h-4 shrink-0" />
-          <span className="flex-1">{error}</span>
+          <span className="flex-1">
+            {error}
+            {listingUrl && (
+              <>
+                {" "}
+                <a href={listingUrl} target="_blank" rel="noreferrer" className="underline">
+                  Open the listing on AWS Marketplace
+                </a>
+              </>
+            )}
+          </span>
           <button type="button" onClick={() => setError(null)} aria-label="Dismiss error" className="rounded-[4px] p-0.5 hover:bg-danger-border/60">
             <X className="w-4 h-4" />
           </button>

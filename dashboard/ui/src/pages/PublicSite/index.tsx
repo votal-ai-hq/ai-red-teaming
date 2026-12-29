@@ -14,7 +14,10 @@ import type { AuthMode } from "./shared";
 export default function PublicSite() {
   const { pathname } = useLocation();
   const signupEnabled = useAuthStore((s) => s.signupEnabled);
-  const [auth, setAuth] = useState<AuthMode | null>(null);
+  // A buyer sent here by AWS Marketplace (/?aws=1) starts on the sign-up card
+  const [auth, setAuth] = useState<AuthMode | null>(() =>
+    new URLSearchParams(window.location.search).has("aws") ? (signupEnabled ? "signup" : "login") : null,
+  );
 
   useEffect(() => {
     window.scrollTo(0, 0);

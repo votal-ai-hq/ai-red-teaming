@@ -77,3 +77,15 @@ export function keySourceFor(status: LlmProviderStatus | undefined): KeySource {
   if (status.serverKey) return { kind: "platform" };
   return { kind: "missing" };
 }
+
+/** The organization's AWS Marketplace subscription; null for a direct customer. */
+export interface AwsSubscription {
+  status: "active" | "ended";
+  entitlements: Record<string, number>;
+  termEndsAt: string | null;
+  listingUrl: string | null;
+}
+
+export function getAwsSubscription(): Promise<AwsSubscription | null> {
+  return apiFetch<{ subscription: AwsSubscription | null }>("/api/aws-marketplace/status").then((r) => r.subscription);
+}

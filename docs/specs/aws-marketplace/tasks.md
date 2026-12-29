@@ -43,9 +43,12 @@ the database stood in by `vi.mock("../lib/db.js")`. No test touches real AWS or 
 - [x] T5. Confirm `enqueueJob` still has one caller, so no run can start another way. — _files:_
   none — _verify:_ a search for `enqueueJob(` finds only `POST /api/run`. Checked on 29 Dec 2026:
   the definition and that one call.
-- [ ] T6. Show the refusal on the New Scan page as a plain message with a link to the listing, not
+- [x] T6. Show the refusal on the New Scan page as a plain message with a link to the listing, not
   as a generic error. — _files:_ `dashboard/ui/src/pages/NewScanPage/index.tsx`,
-  `dashboard/ui/src/api/runs.ts` — _verify:_ seen in the browser with an `ended` row.
+  `dashboard/ui/src/api/runs.ts` — _verify:_ seen in the browser with an `ended` row. Passed on 29 Dec 2026 in the local browser: with the
+  test buyer's subscription ended, submitting the scan form showed the server's sentence and an
+  "Open the listing on AWS Marketplace" link. The link's address comes from the status route, so it
+  appears only when `AWS_MARKETPLACE_LISTING_URL` is set.
 
 ### Part 4. Sign-up from AWS (written now, proven in part 10)
 
@@ -74,10 +77,11 @@ the database stood in by `vi.mock("../lib/db.js")`. No test touches real AWS or 
   server answering as AWS, with the SDK pointed at it by `AWS_ENDPOINT_URL` and dummy credentials,
   so the real `ResolveCustomer` call path ran. Also seen: a bad token and another product's token
   give 400 and no row; the same token twice leaves one row; the log holds only the error's name.
-- [ ] T11. Open the sign-in screen on "Create an account" when the address carries `aws=1`, with
+- [x] T11. Open the sign-in screen on "Create an account" when the address carries `aws=1`, with
   one line saying the AWS subscription will be attached to the account. — _files:_
   `dashboard/ui/src/components/auth/AuthGate.tsx`, `dashboard/ui/src/components/auth/LoginForm.tsx`
-  — _verify:_ seen in the browser; without `aws=1` the screen is unchanged.
+  — _verify:_ seen in the browser; without `aws=1` the screen is unchanged. Passed on 29 Dec 2026 in the local browser: `/?aws=1` opened on
+  "Create your account" with the AWS line; switching to sign-in kept the line.
 
 ### Part 3. Linking a subscription to an organization
 
@@ -105,9 +109,12 @@ the database stood in by `vi.mock("../lib/db.js")`. No test touches real AWS or 
   an AWS customer gets `active` or `ended`; another tenant's rows are never returned. Passed on
   29 Dec 2026 on the local server; no session gets 401. A rule in `lib/rbac.ts` lets every
   signed-in role read it, since routes without a rule are denied.
-- [ ] T15. Show one status block on the Settings page, only when the status is not `null`. —
+- [x] T15. Show one status block on the Settings page, only when the status is not `null`. —
   _files:_ `dashboard/ui/src/pages/SettingsPage/index.tsx`, `dashboard/ui/src/api/settings.ts` —
-  _verify:_ a direct customer's Settings page is unchanged; an AWS customer sees the block.
+  _verify:_ a direct customer's Settings page is unchanged; an AWS customer sees the block. Passed on 29 Dec 2026 in the local browser as the test buyer: "Active"
+  with the units and the term end, then "Ended" with "Subscribe again" after the row was ended.
+  The block sits above the provider keys. For a direct customer only the route was checked
+  (it returns null, and the block renders only when it is not null), not the page.
 
 ### Part 5. Entitlements
 

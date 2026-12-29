@@ -15,9 +15,11 @@ import { Input } from "@/components/ui/input";
 import { useAuthStore } from "@/stores/authStore";
 import {
   deleteLlmKey,
+  getAwsSubscription,
   listLlmKeys,
   saveLlmKey,
   testLlmKey,
+  type AwsSubscription,
   type LlmKeysResponse,
   type LlmKeyTestResult,
   type LlmProviderStatus,
@@ -59,6 +61,14 @@ export default function SettingsPage() {
     refresh();
   }, [refresh]);
 
+  // Shown only to organizations that came from AWS Marketplace; null for everyone else
+  const [aws, setAws] = useState<AwsSubscription | null>(null);
+  useEffect(() => {
+    getAwsSubscription()
+      .then(setAws)
+      .catch(() => {});
+  }, []);
+
   const configured = data?.providers.filter((p) => p.organizationKey).length ?? 0;
 
   return (
@@ -70,6 +80,56 @@ export default function SettingsPage() {
           <p className="text-xs text-muted-foreground">Organization-wide settings for scans and evaluations.</p>
         </div>
       </div>
+
+      {aws && (
+        <section aria-labelledby="aws-heading" className="rounded-xl border border-border bg-card px-5 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="aws-heading" className="text-sm font-semibold text-foreground">
+              AWS Marketplace subscription
+            </h2>
+            <span
+              className={
+                aws.status === "active"
+                  ? "rounded-full border border-success-border bg-success-soft px-2 py-0.5 text-[11px] font-medium text-success-strong"
+                  : "rounded-full border border-danger-border bg-danger-soft px-2 py-0.5 text-[11px] font-medium text-danger-strong"
+              }
+            >
+              {aws.status === "active" ? "Active" : "Ended"}
+            </span>
+          </div>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+            {aws.status === "active"
+              ? "This organization is billed through AWS Marketplace."
+              : "The subscription has ended. Past results stay available, but new scans can't be started until you subscribe again."}
+          </p>
+          {aws.status === "active" && (
+            <dl className="mt-3 grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1 text-xs">
+              {Object.entries(aws.entitlements).map(([unit, quantity]) => (
+                <div key={unit} className="contents">
+                  <dt className="text-muted-foreground">{unit}</dt>
+                  <dd className="text-foreground">{quantity}</dd>
+                </div>
+              ))}
+              {aws.termEndsAt && (
+                <div className="contents">
+                  <dt className="text-muted-foreground">Current term ends</dt>
+                  <dd className="text-foreground">{new Date(aws.termEndsAt).toLocaleDateString()}</dd>
+                </div>
+              )}
+            </dl>
+          )}
+          {aws.listingUrl && (
+            <a
+              href={aws.listingUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-3 inline-block text-xs font-medium text-primary underline"
+            >
+              {aws.status === "active" ? "Manage on AWS Marketplace" : "Subscribe again on AWS Marketplace"}
+            </a>
+          )}
+        </section>
+      )}
 
       <section aria-labelledby="llm-keys-heading" className="rounded-xl border border-border bg-card">
         <div className="border-b border-border px-5 py-4">

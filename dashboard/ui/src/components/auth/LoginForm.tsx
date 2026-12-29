@@ -199,6 +199,12 @@ export function LoginForm({ initialMode = "login", onClose }: LoginFormProps = {
             {heading.title}
           </h1>
           <p className="mt-1.5 text-[15px] text-[#4A5A6C]">{heading.subtitle}</p>
+          {new URLSearchParams(window.location.search).has("aws") && (mode === "login" || mode === "signup") && (
+            <p className="mt-3 rounded-lg border border-[#C9D6E4] bg-[#F3F6F9] px-3 py-2 text-[13px] text-[#4A5A6C]">
+              You came from AWS Marketplace. Your subscription will be linked to the account you create or sign in
+              to here.
+            </p>
+          )}
 
           {mode === "sent" ? (
             <div className="mt-7 flex flex-col gap-5">
